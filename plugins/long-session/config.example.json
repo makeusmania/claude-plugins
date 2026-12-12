@@ -1,0 +1,41 @@
+{
+  "context": {
+    "long_threshold": 150000,
+    "plan_threshold": 100000,
+    "band_size": 50000,
+    "repeat": "band"
+  },
+  "heavy_tools": {
+    "enabled": true,
+    "threshold": 60000,
+    "keywords": ["browser", "chrome", "dashboard", "screenshot", "log in to"]
+  },
+  "handoff": {
+    "dir": "docs/handoffs",
+    "extra_globs": ["docs/plans/*.md"],
+    "heading": "## Handoff"
+  },
+  "budget": {
+    "rules": {
+      "claude-md": { "max_lines": 150 },
+      "skills": { "enabled": false },
+      "docs": {
+        "paths": ["docs/**/*.md"],
+        "exclude": ["docs/archive/**"],
+        "max_bytes": 40960
+      },
+      "source-files": {
+        "paths": ["**/*.py", "**/*.ts"],
+        "max_lines": 600
+      }
+    }
+  },
+  "board": {
+    "max_lines": 15,
+    "show_to_user": true,
+    "sections": { "budget": true },
+    "commands": [
+      { "label": "background jobs", "argv": ["sh", "-c", "pgrep -fl 'my-worker' || echo none"], "timeout": 1 }
+    ]
+  }
+}

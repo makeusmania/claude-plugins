@@ -1,0 +1,16 @@
+{
+  "name": "session-tools",
+  "owner": {
+    "name": "makeusmania"
+  },
+  "description": "Plugins for working in long Claude Code sessions.",
+  "plugins": [
+    {
+      "name": "long-session",
+      "source": "./plugins/long-session",
+      "description": "Context-size handoff nudges, a handoff skill, size budgets for always-loaded files, and a measured session-start board.",
+      "category": "productivity",
+      "tags": ["context", "handoff", "session"]
+    }
+  ]
+}
