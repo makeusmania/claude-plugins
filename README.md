@@ -21,7 +21,7 @@ or use `/plugin` inside Claude Code. Restart the session after installing.
 
 | Plugin | What it does |
 | :- | :- |
-| [long-session](plugins/long-session/README.md) | Tells Claude to write a handoff and suggest a fresh session when the context gets large, provides the handoff skill, checks size budgets for CLAUDE.md-type files, and prints a measured status board at session start. |
+| [long-session](plugins/long-session/README.md) | Tells Claude to write a handoff when the context passes a token threshold (once per 50k band, and before running a plan approved late), provides the handoff skill, checks CLAUDE.md and skill files against size budgets, and adds a measured git and handoff board at session start. Local Python, no network. |
 
 ## Layout
 
@@ -32,3 +32,10 @@ plugins/<name>/                   one folder per plugin
 
 Check the manifests with `claude plugin validate .` (marketplace) and
 `claude plugin validate plugins/<name>` (plugin).
+
+## Support
+
+Questions and bug reports: <https://github.com/makeusmania/claude-plugins/issues>.
+Security problems: see [SECURITY.md](SECURITY.md).
+
+License: [MIT](LICENSE).

@@ -14,8 +14,22 @@ continue in a fresh session. This plugin makes that routine:
 | Size budgets | Script and skill (`/long-session:budget`) | Checks CLAUDE.md, `.claude/rules/`, `SKILL.md` and any files you configure against byte, line and approximate-token budgets. Exits 1 when something is over, so it also works in CI and pre-commit. |
 | Session board | `SessionStart` hook | Adds a short status to Claude's context at session start: git branch, upstream and dirty counts, unpushed commits, the last commit, current handoff documents, and files over budget. Every line is measured when the session starts, not copied from a status file someone forgot to update. |
 
+What it does that a plain handoff command does not:
+
+- **It measures the context.** The reminder is based on the token count of the
+  latest model call in the session transcript, not on a message count or a guess.
+- **It speaks once per band.** One reminder at 150k tokens, the next at 200k, then
+  250k. A short follow-up question in between is answered without any handoff talk.
+- **It uses the plan boundary.** When you approve a plan in a session that is
+  already long, Claude writes the handoff before it starts executing.
+- **It keeps always-loaded files small.** A budget check for CLAUDE.md, rule files
+  and `SKILL.md` files, which are re-sent on every call.
+- **The session board is measured, not maintained.** Git state, live handoffs and
+  over-budget files are read when the session starts.
+- **It stays on your machine.** Python standard library only, no network calls, no
+  telemetry, no account.
+
 Requirements: `python3` (3.8 or later) on `PATH`, and `git` for the git parts.
-Standard library only. Nothing makes network calls.
 
 ## Install
 
@@ -26,6 +40,39 @@ claude plugin install long-session@session-tools
 
 To try it without installing, start Claude Code with
 `claude --plugin-dir path/to/plugins/long-session`.
+
+## Examples
+
+**1. A long session reaches a task boundary.** The context is at 160k tokens and
+you type:
+
+```
+Now add rate limiting to the upload API.
+```
+
+The hook tells Claude the context is large. Because this starts a new large task,
+Claude first writes `docs/handoffs/<date>-<topic>.md` (what is done, with commit
+hashes, and what is left) and gives you one line to paste into a new session. If
+you had asked a short follow-up instead, Claude would just answer it.
+
+**2. You decide to stop for the day.**
+
+```
+/long-session:handoff
+```
+
+or "hand this off, I'll continue tomorrow". Claude runs the helper script for
+paths, dates and recent commits, then writes the handoff, or updates the existing
+one for the same topic.
+
+**3. You want to know which instruction files have grown too large.**
+
+```
+/long-session:budget
+```
+
+Claude runs the budget check and reports, for example, `CLAUDE.md: lines 236 > 200`,
+and suggests what could move out of the always-loaded file.
 
 ## How it behaves
 
@@ -230,6 +277,72 @@ tests.
 - Thresholds are in tokens of context, not money. Tune them for your model and plan.
 - Git is called with `--no-optional-locks`, so the board's `git status` does not
   take the index lock and cannot collide with a commit running in another session.
+
+## What runs on your machine
+
+Everything is in `hooks/hooks.json`, `skills/` and `scripts/`, as plain Python
+source. The plugin has three hooks and two skills:
+
+| When | Command | What it does |
+| :- | :- | :- |
+| Every prompt you send | `python3 scripts/context_guard.py prompt` | Reads the hook input, the end of this session's transcript file (at most `context.max_scan_bytes`), the config files and the band state file. May write the band state file. Prints nothing, or a short instruction for Claude. |
+| Right after you approve a plan | `python3 scripts/context_guard.py plan` | The same reads. Prints nothing, or the handoff-before-executing instruction. |
+| Session start | `python3 scripts/board.py` | Runs `git status`, `git rev-list`, `git log`, `git rev-parse` and `git ls-files` (none of them changes the repository), reads the first lines of handoff files for their titles, and reads the files matched by budget rules to measure them. Runs your `board.commands`, if you set any in the user file. |
+| `/long-session:handoff` | `python3 scripts/handoff_info.py` | Reads the branch, status and recent commits with the same read-only git commands, and lists handoff files. Claude then writes or edits one Markdown file in your project, under your normal edit permissions. |
+| `/long-session:budget` | `python3 scripts/budget.py` | Lists files with `git ls-files` and measures the ones matched by budget rules. |
+
+Each skill pre-approves only its own script (`allowed-tools`), nothing else. The
+plugin does not change Claude Code settings or permissions, does not install
+packages, does not download anything and does not open network connections. The
+hooks only add text to Claude's context. They never block a prompt or a tool call,
+and the instructions they add are the ones quoted in this README and readable in
+`scripts/context_guard.py`.
+
+## Privacy
+
+- **Nothing leaves your machine.** There are no network calls, no telemetry and no
+  accounts. `plugin.json` declares an empty network host list.
+- **Transcript.** The context guard reads the session transcript only to find the
+  token-usage numbers of the latest model call. It does not store, log or pass on
+  any message text.
+- **Your prompt.** With the heavy-tool nudge turned on (off by default), the prompt
+  text is matched against your keyword list in memory. It is not stored.
+- **What is stored.** One file per session in the plugin data directory, holding a
+  band number and a timestamp: `{"band": 1, "t": 1767225600}`. The file name is a
+  hash of the session id. Files older than seven days are deleted.
+- **Handoff documents.** Claude writes them into your project, where you can read,
+  edit and delete them. They are ordinary project files. The plugin never copies
+  them anywhere else.
+
+## Using it with your own context reminders
+
+If you already have a hook that reminds Claude about context size or handoffs, both
+it and this plugin will fire, and Claude gets the instruction twice. Keep one: turn
+off your hook, or set `"context": {"enabled": false}` in `~/.claude/long-session.json`
+and keep the board, the skills and the budget check.
+
+The same goes for instructions in CLAUDE.md. If your CLAUDE.md says where handoffs
+go or when to write them, that rule wins over the plugin's defaults.
+
+## Troubleshooting
+
+| Symptom | Check |
+| :- | :- |
+| No reminder in a long session | The reminder is added to Claude's context, not shown to you. It fires once per band. Run `python3 --version`: the hooks need `python3` on `PATH`. |
+| No board at session start | The board also goes to Claude's context. Set `board.show_to_user` to `true` to see it, or run `python3 scripts/board.py --print` in the project. |
+| Claude asks before starting the handoff skill | Expected. See "Let Claude start the skill without asking" above. |
+| The budget check exits with `2` | The project has more files than `budget.max_files`, or the arguments are wrong. The message on stderr says which. |
+| A project setting is ignored | `board.commands` and an absolute `handoff.dir` are accepted only in the user file. |
+
+To turn everything off without uninstalling, set `"enabled": false` in
+`~/.claude/long-session.json`. To remove the plugin:
+`claude plugin uninstall long-session@session-tools`.
+
+## Support and security
+
+Questions and bug reports: <https://github.com/makeusmania/claude-plugins/issues>.
+For a security problem, use "Report a vulnerability" on the repository's Security
+tab instead of a public issue. See `SECURITY.md` in the repository root.
 
 ## Development
 

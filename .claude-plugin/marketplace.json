@@ -1,16 +1,17 @@
 {
   "name": "session-tools",
   "owner": {
-    "name": "makeusmania"
+    "name": "makeusmania",
+    "url": "https://github.com/makeusmania"
   },
   "description": "Plugins for working in long Claude Code sessions.",
   "plugins": [
     {
       "name": "long-session",
       "source": "./plugins/long-session",
-      "description": "Context-size handoff nudges, a handoff skill, size budgets for always-loaded files, and a measured session-start board.",
+      "description": "Tells Claude to write a handoff when the context passes a token threshold (once per 50k band, and before running a plan approved late), checks CLAUDE.md and skill files against size budgets, and adds a measured git and handoff board at session start. Local Python, no network.",
       "category": "productivity",
-      "tags": ["context", "handoff", "session"]
+      "tags": ["context", "context-window", "handoff", "session", "session-start", "budget"]
     }
   ]
 }
