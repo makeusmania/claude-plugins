@@ -5,8 +5,7 @@ import re
 import struct
 import unittest
 
-ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                    "plugins", "long-session")
+from helpers import PLUGIN as ROOT
 
 
 def load(*parts):

@@ -28,6 +28,7 @@ or use `/plugin` inside Claude Code. Restart the session after installing.
 ```
 .claude-plugin/marketplace.json   marketplace listing
 plugins/<name>/                   one folder per plugin
+tests/<name>/                     tests for that plugin
 ```
 
 Check the manifests with `claude plugin validate .` (marketplace) and

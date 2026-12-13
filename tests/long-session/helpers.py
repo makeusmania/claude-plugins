@@ -7,7 +7,8 @@ import sys
 import tempfile
 import unittest
 
-PLUGIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+PLUGIN = os.path.join(REPO, "plugins", "long-session")
 SCRIPTS = os.path.join(PLUGIN, "scripts")
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)

@@ -342,15 +342,10 @@ tab instead of a public issue. See `SECURITY.md` in the repository root.
 
 ## Development
 
-```bash
-cd plugins/long-session
-python3 -m unittest discover -s tests
-claude plugin validate . --profile directory
-```
-
-The check of the manifest and icon against the plugin directory's rules lives
-outside the plugin folder, in the repository's `tests/`:
+The tests live outside the plugin folder, in the repository's `tests/long-session/`,
+so an installed plugin holds only what it runs. From the repository root:
 
 ```bash
-python3 -m unittest discover -s tests     # from the repository root
+python3 -m unittest discover -s tests/long-session
+claude plugin validate plugins/long-session --profile directory
 ```
