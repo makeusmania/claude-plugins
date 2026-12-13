@@ -1,7 +1,6 @@
 ---
 name: handoff
 description: Write or update a handoff document so a fresh Claude Code session can continue the current work without this conversation. Use when the long-session hook says context is large, before executing a plan approved late in a long session, when the user asks to hand off, wrap up, or continue in a new session, or at the end of a large multi-step task that is not finished.
-allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/handoff_info.py" *), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/handoff_info.py *)
 ---
 
 # Write a handoff
@@ -18,12 +17,12 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/handoff_info.py" --root "${CLAUDE_PROJECT
 ```
 
 Run that command on its own, exactly as written: do not join other commands to it
-with `;`, `&&` or a pipe, and do not swap the paths for `$PWD` or other variables.
-The command is pre-approved only in this form; a changed or combined command stops
-for permission.
+with `;`, `&&` or a pipe. Claude Code may ask the user to approve it, and a single
+plain command is easy to read and to allow.
 
 It prints the configured handoff directory, existing handoff files, git status and
-recent commits. If it fails, gather the same facts with `git status` and `git log`.
+recent commits. The script only reads. If it is refused or fails, gather the same
+facts with `git status` and `git log` and carry on.
 
 ## 2. Pick the file
 

@@ -2,7 +2,6 @@
 name: budget
 description: Check CLAUDE.md, rules, skills and other configured files against their size budgets and suggest how to trim the ones that are over.
 disable-model-invocation: true
-allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/budget.py" *), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/budget.py *)
 ---
 
 # Size budget check
@@ -14,8 +13,9 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/budget.py" --root "${CLAUDE_PROJECT_DIR}"
 ```
 
 Run that command on its own, exactly as written: do not join other commands to it
-(no `; echo $?`, `&&` or pipes). The command is pre-approved only in this form, and
-the tool result already shows the exit code.
+with `;`, `&&` or a pipe. Claude Code may ask the user to approve it, and a single
+plain command is easy to read and to allow. The tool result already shows the exit
+code. The script only reads files.
 
 Exit code 1 means at least one file is over budget; that is expected output, not a
 failure of the check. Exit code 2 with a "file list cut" message means the project

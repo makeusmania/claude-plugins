@@ -1,7 +1,7 @@
 {
   "name": "long-session",
   "displayName": "Long Session",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Tells Claude to write a handoff when the context passes a token threshold (once per 50k band, and before running a plan approved late), checks CLAUDE.md and skill files against size budgets, and adds a measured git and handoff board at session start. Local Python, no network.",
   "author": {
     "name": "makeusmania",
@@ -24,8 +24,5 @@
     "claude-md",
     "budget",
     "tokens"
-  ],
-  "network": {
-    "hosts": []
-  }
+  ]
 }

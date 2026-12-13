@@ -129,19 +129,14 @@ the work is finished, Claude deletes the handoff (git keeps the history) so the
 board only lists live work. If your repository's CLAUDE.md says where handoffs go,
 that rule wins.
 
-**Let Claude start the skill without asking.** The hook tells Claude to write the
-handoff without asking you first. Claude Code still asks you to approve the skill
-when Claude starts it on its own, because the skill pre-approves its own script
-(`allowed-tools`). In non-interactive runs (`claude -p`) the skill is refused
-instead, and Claude writes the handoff by hand. To skip the approval, add this rule
-to `permissions.allow` in your user or project settings:
-
-```json
-{ "permissions": { "allow": ["Skill(long-session:handoff)"] } }
-```
-
-Typing `/long-session:handoff` yourself needs no rule. Writing the handoff file
-follows your normal edit permissions.
+**Permissions.** The hook tells Claude to write the handoff without asking you
+first, and Claude can start the skill on its own. The skill pre-approves nothing:
+when it runs its helper script, Claude Code asks you to approve that one command
+like any other, unless your settings already allow it. Choose "don't ask again" in
+that prompt to approve it once per project. If the command is refused, for example
+in a non-interactive run (`claude -p`), Claude gathers the same facts with
+`git status` and `git log`. Writing the handoff file follows your normal edit
+permissions.
 
 ### Size budgets
 
@@ -291,8 +286,9 @@ source. The plugin has three hooks and two skills:
 | `/long-session:handoff` | `python3 scripts/handoff_info.py` | Reads the branch, status and recent commits with the same read-only git commands, and lists handoff files. Claude then writes or edits one Markdown file in your project, under your normal edit permissions. |
 | `/long-session:budget` | `python3 scripts/budget.py` | Lists files with `git ls-files` and measures the ones matched by budget rules. |
 
-Each skill pre-approves only its own script (`allowed-tools`), nothing else. The
-plugin does not change Claude Code settings or permissions, does not install
+The skills pre-approve nothing (they declare no `allowed-tools`), so Claude Code
+asks you before a skill runs its script, as for any other command. The plugin does
+not change Claude Code settings or permissions, does not install
 packages, does not download anything and does not open network connections. The
 hooks only add text to Claude's context. They never block a prompt or a tool call,
 and the instructions they add are the ones quoted in this README and readable in
@@ -301,7 +297,7 @@ and the instructions they add are the ones quoted in this README and readable in
 ## Privacy
 
 - **Nothing leaves your machine.** There are no network calls, no telemetry and no
-  accounts. `plugin.json` declares an empty network host list.
+  accounts.
 - **Transcript.** The context guard reads the session transcript only to find the
   token-usage numbers of the latest model call. It does not store, log or pass on
   any message text.
@@ -330,7 +326,7 @@ go or when to write them, that rule wins over the plugin's defaults.
 | :- | :- |
 | No reminder in a long session | The reminder is added to Claude's context, not shown to you. It fires once per band. Run `python3 --version`: the hooks need `python3` on `PATH`. |
 | No board at session start | The board also goes to Claude's context. Set `board.show_to_user` to `true` to see it, or run `python3 scripts/board.py --print` in the project. |
-| Claude asks before starting the handoff skill | Expected. See "Let Claude start the skill without asking" above. |
+| Claude Code asks to approve `python3 .../handoff_info.py` or `budget.py` | Expected: the skills pre-approve nothing. The scripts only read. Choose "don't ask again" to approve one for the project. |
 | The budget check exits with `2` | The project has more files than `budget.max_files`, or the arguments are wrong. The message on stderr says which. |
 | A project setting is ignored | `board.commands` and an absolute `handoff.dir` are accepted only in the user file. |
 
@@ -349,5 +345,12 @@ tab instead of a public issue. See `SECURITY.md` in the repository root.
 ```bash
 cd plugins/long-session
 python3 -m unittest discover -s tests
-claude plugin validate .
+claude plugin validate . --profile directory
+```
+
+The check of the manifest and icon against the plugin directory's rules lives
+outside the plugin folder, in the repository's `tests/`:
+
+```bash
+python3 -m unittest discover -s tests     # from the repository root
 ```

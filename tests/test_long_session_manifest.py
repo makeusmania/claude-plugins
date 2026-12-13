@@ -5,7 +5,8 @@ import re
 import struct
 import unittest
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                    "plugins", "long-session")
 
 
 def load(*parts):
@@ -27,6 +28,12 @@ class ManifestTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(ROOT, "LICENSE")))
         for key in ("homepage", "repository", "documentationUrl", "supportUrl", "privacyPolicyUrl"):
             self.assertTrue(m[key].startswith("https://"), key)
+
+    def test_no_fields_the_directory_refuses(self):
+        allowed = {"name", "displayName", "version", "description", "author", "homepage",
+                   "repository", "documentationUrl", "supportUrl", "privacyPolicyUrl",
+                   "license", "icon", "keywords"}
+        self.assertEqual(set(self.manifest) - allowed, set())
 
     def test_icon_is_a_square_png_of_an_accepted_size(self):
         rel = self.manifest["icon"]
