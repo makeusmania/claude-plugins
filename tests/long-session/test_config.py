@@ -109,6 +109,45 @@ class ConfigTest(IsolatedTest):
         os.symlink(self.path("out"), self.path("root", "link"))
         self.assertFalse(C.is_inside(self.path("root", "link"), self.path("root")))
 
+    def test_repo_root_from_a_subfolder(self):
+        home = self.path("home")
+        os.makedirs(self.path("home", "repo", ".git"))
+        os.makedirs(self.path("home", "repo", "sub", "dir"))
+        repo = self.path("home", "repo")
+        self.assertEqual(C.repo_root(self.path("home", "repo", "sub", "dir"), home=home), repo)
+        self.assertEqual(C.repo_root(repo, home=home), repo)
+        self.assertEqual(C.project_root(self.path("home", "repo", "sub"), home=home), repo)
+
+    def test_repo_root_outside_git_keeps_the_folder(self):
+        home = self.path("home")
+        os.makedirs(self.path("home", "plain", "sub"))
+        self.assertIsNone(C.repo_root(self.path("home", "plain", "sub"), home=home))
+        self.assertEqual(C.project_root(self.path("home", "plain", "sub"), home=home),
+                         self.path("home", "plain", "sub"))
+
+    def test_repo_root_never_climbs_to_home(self):
+        home = self.path("home")
+        os.makedirs(self.path("home", ".git"))
+        os.makedirs(self.path("home", "work", "sub"))
+        self.assertIsNone(C.repo_root(self.path("home", "work", "sub"), home=home))
+        self.assertEqual(C.project_root(self.path("home", "work", "sub"), home=home),
+                         self.path("home", "work", "sub"))
+
+    def test_repo_root_accepts_a_git_file(self):
+        # a linked worktree or a submodule has a .git file, not a folder
+        home = self.path("home")
+        self.write("home/wt/.git", "gitdir: /somewhere/else\n")
+        os.makedirs(self.path("home", "wt", "sub"))
+        self.assertEqual(C.repo_root(self.path("home", "wt", "sub"), home=home), self.path("home", "wt"))
+
+    def test_project_dir_env_in_a_subfolder_gives_the_repo_root(self):
+        home = self.path("home")
+        os.makedirs(self.path("home", "repo", ".git"))
+        os.makedirs(self.path("home", "repo", "sub"))
+        os.makedirs(self.path("home", "elsewhere"))
+        os.environ["CLAUDE_PROJECT_DIR"] = self.path("home", "repo", "sub")
+        self.assertEqual(C.project_root(self.path("home", "elsewhere"), home=home), self.path("home", "repo"))
+
     def test_invalid_files_are_ignored(self):
         self.write("user-config.json", "{broken")
         self.write("p/.claude/long-session.json", "[1, 2, 3]")

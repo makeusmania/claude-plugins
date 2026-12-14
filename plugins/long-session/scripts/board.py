@@ -12,13 +12,16 @@ Sections (each can be turned off in `board.sections`):
   commands  output of user-defined status commands (user config only)
 
 Nothing here is hand-written status: every line is measured now. Output is
-capped at `board.max_lines`. Any error exits 0 with no output.
+capped at `board.max_lines`. With `board.quiet` (the default) the hook prints
+nothing when there is nothing to report; --print always shows the full board.
+Any error exits 0 with no output.
 """
 import os
 import subprocess
 import sys
 import time
 
+sys.dont_write_bytecode = True  # add no __pycache__ to the plugin folder
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lscommon as C  # noqa: E402
 
@@ -57,10 +60,21 @@ def parse_status_v2(text):
 
 
 def git_lines(root, timeout):
+    """The git section's lines (see git_report)."""
+    return git_report(root, timeout)[0]
+
+
+def git_report(root, timeout):
+    """(lines, notable) for the git section.
+
+    notable is True when the branch has no upstream or is ahead of it: there are
+    commits that may not be pushed. Outside git: ([], False).
+    """
     status = C.git(["status", "--porcelain=v2", "--branch"], root, timeout)
     if status is None:
-        return []
+        return [], False
     s = parse_status_v2(status)
+    notable = not s["upstream"] or s["ahead"] > 0
     branch = s["branch"] or "?"
     if branch == "(detached)":
         branch = "detached HEAD"
@@ -87,7 +101,7 @@ def git_lines(root, timeout):
         if len(subject) > 72:
             subject = subject[:69] + "..."
         lines.append("last commit: {} {} {}".format(h, age, subject))
-    return lines
+    return lines, notable
 
 
 # ---------------------------------------------------------------- handoffs
@@ -217,20 +231,32 @@ def command_lines(root, cfg):
 
 # ---------------------------------------------------------------- assemble
 
-def build_board(root, cfg):
+def build_board(root, cfg, quiet=None):
+    """Board lines, or [] when there is nothing to show.
+
+    With quiet (default: `board.quiet`), the board is empty unless git is notable
+    (no upstream, or ahead of it) or another section has a line. When anything is
+    there, the whole board is shown, git lines included.
+    """
     bcfg = C.section(cfg, "board")
+    if quiet is None:
+        quiet = C.get_bool(bcfg, "quiet", True)
     sections = bcfg.get("sections") if isinstance(bcfg.get("sections"), dict) else {}
     timeout = float(C.get_num(bcfg, "git_timeout_seconds", 2.0))
     max_lines = max(2, int(C.get_num(bcfg, "max_lines", 20)))
-    body = []
+    git_body, notable = [], False
     if C.get_bool(sections, "git", True):
-        body += git_lines(root, timeout)
+        git_body, notable = git_report(root, timeout)
+    rest = []
     if C.get_bool(sections, "handoffs", True):
-        body += handoff_lines(root, cfg, max(1, int(C.get_num(bcfg, "max_handoffs", 3))), timeout)
+        rest += handoff_lines(root, cfg, max(1, int(C.get_num(bcfg, "max_handoffs", 3))), timeout)
     if C.get_bool(sections, "budget", True):
-        body += budget_lines(root, cfg, max(1, int(C.get_num(bcfg, "max_budget_lines", 5))), timeout)
+        rest += budget_lines(root, cfg, max(1, int(C.get_num(bcfg, "max_budget_lines", 5))), timeout)
     if C.get_bool(sections, "commands", True):
-        body += command_lines(root, cfg)
+        rest += command_lines(root, cfg)
+    if quiet and not notable and not rest:
+        return []
+    body = git_body + rest
     if not body:
         return []
     lines = ["[long-session] Session board, measured at session start:"] + body
@@ -246,9 +272,9 @@ def main(argv):
         if "--root" in argv:
             i = argv.index("--root")
             root = argv[i + 1] if i + 1 < len(argv) else None
-        root = os.path.abspath(root or C.git_toplevel(os.getcwd()) or os.getcwd())
+        root = C.cli_root(root)
         cfg = C.load_config(root)
-        print("\n".join(build_board(root, cfg)) or "(board is empty)")
+        print("\n".join(build_board(root, cfg, quiet=False)) or "(board is empty)")
         return
     data = C.read_hook_input()
     if not data or data.get("agent_id"):

@@ -12,7 +12,7 @@ continue in a fresh session. This plugin makes that routine:
 | Context guard | `UserPromptSubmit` and `PostToolUse` (`ExitPlanMode`) hooks | Measures the context size from the session transcript. Over a threshold, tells Claude to write a handoff at the next task boundary and give you a one-line prompt for a new session. Right after you approve a plan in an already long session, tells Claude to write the handoff before executing. |
 | `handoff` | Skill (`/long-session:handoff`) | Tells Claude what a handoff contains and where it goes, and to update an existing handoff for the same topic instead of creating a duplicate. |
 | Size budgets | Script and skill (`/long-session:budget`) | Checks CLAUDE.md, `.claude/rules/`, `SKILL.md` and any files you configure against byte, line and approximate-token budgets. Exits 1 when something is over, so it also works in CI and pre-commit. |
-| Session board | `SessionStart` hook | Adds a short status to Claude's context at session start: git branch, upstream and dirty counts, unpushed commits, the last commit, current handoff documents, and files over budget. Every line is measured when the session starts, not copied from a status file someone forgot to update. |
+| Session board | `SessionStart` hook | Adds a short status to Claude's context at session start: git branch, upstream and dirty counts, unpushed commits, the last commit, current handoff documents, and files over budget. Every line is measured when the session starts, not copied from a status file someone forgot to update. When there is nothing to report, it adds nothing. |
 
 What it does that a plain handoff command does not:
 
@@ -38,8 +38,21 @@ claude plugin marketplace add makeusmania/claude-plugins
 claude plugin install long-session@session-tools
 ```
 
+Restart Claude Code after installing: hooks and skills are loaded when a session
+starts.
+
 To try it without installing, start Claude Code with
 `claude --plugin-dir path/to/plugins/long-session`.
+
+### Using it with your own context reminders
+
+If you already have a hook that reminds Claude about context size or handoffs, both
+it and this plugin will fire, and Claude gets the instruction twice. Keep one: turn
+off your hook, or set `"context": {"enabled": false}` in `~/.claude/long-session.json`
+and keep the board, the skills and the budget check.
+
+The same goes for instructions in CLAUDE.md. If your CLAUDE.md says where handoffs
+go or when to write them, that rule wins over the plugin's defaults.
 
 ## Examples
 
@@ -122,8 +135,10 @@ verify, gotchas learned, and a paste-ready line such as:
 Read docs/handoffs/2025-01-31-auth-refactor.md and continue from "Remaining work", step 1.
 ```
 
-The skill runs `scripts/handoff_info.py` first so paths, hashes and dates come from
-git rather than from memory. Handoffs go in `handoff.dir` (default `docs/handoffs/`),
+The skill runs `scripts/handoff_info.py --project-dir "${CLAUDE_PROJECT_DIR}"` first
+so paths, hashes and dates come from git rather than from memory. `--project-dir`
+uses the git repository root that holds that folder, so a session started in a
+subfolder still finds the project's handoffs. Handoffs go in `handoff.dir` (default `docs/handoffs/`),
 or as a `## Handoff` section in an existing plan document for the same work. When
 the work is finished, Claude deletes the handoff (git keeps the history) so the
 board only lists live work. If your repository's CLAUDE.md says where handoffs go,
@@ -145,7 +160,13 @@ python3 scripts/budget.py                       # failures only; exit 1 if any
 python3 scripts/budget.py --all                 # every checked file
 python3 scripts/budget.py --json                # machine-readable
 python3 scripts/budget.py --root DIR --config ci.json --no-user-config
+python3 scripts/budget.py --project-dir DIR     # the repository root that holds DIR
 ```
+
+`--root DIR` checks DIR as given. `--project-dir DIR` checks the git repository root
+that holds DIR. The `/long-session:budget` skill uses it, so a session started in a
+subfolder checks the whole project. With neither, the script checks the git top
+level of the current directory.
 
 Exit codes: `0` within budget, `1` something over budget, `2` usage or internal
 error, or an incomplete check (see below).
@@ -185,9 +206,17 @@ over size budget (1):
   - CLAUDE.md: lines 236 > 200 (rule claude-md)
 ```
 
+By default (`board.quiet: true`) the board stays out of the way when there is
+nothing to report: the branch has an upstream and is not ahead of it, there are no
+handoffs and no files over budget, and you have set no `board.commands`. Then
+nothing is added. When any of these is there, the whole board is added, git lines
+included. Set `board.quiet` to `false` to add it at every session start.
+
+The board uses the git repository root, even when Claude Code starts in a subfolder.
 The output never exceeds `board.max_lines`. Each git call has a timeout
 (`board.git_timeout_seconds`). Set `board.show_to_user` to also show the board to you
-as a message. Run `python3 scripts/board.py --print` to see it in a terminal.
+as a message. Run `python3 scripts/board.py --print` to see it in a terminal. It
+always prints the full board.
 
 You can add your own measured lines, such as "is the dev server running?", with
 `board.commands`. For safety, commands are read **only from the user-level config
@@ -200,10 +229,14 @@ Settings come from three layers. Later layers override earlier ones:
 
 1. Built-in defaults (below)
 2. User file: `~/.claude/long-session.json` (or `$CLAUDE_CONFIG_DIR/long-session.json`)
-3. Project file: `.claude/long-session.json`. The plugin looks in the project
-   directory and walks up to the repository root. It never looks in your home
-   directory: `~/.claude/long-session.json` is always the user file, even when the
-   project is a folder under home that is not a git repository.
+3. Project file: `.claude/long-session.json`. The hooks and the skills use the git
+   repository root as the project directory, even when Claude Code starts in a
+   subfolder (outside git, the folder itself), so they read the project file at the
+   repository root. A file in a subfolder is read only when you run a script with
+   `--root` pointing at that subfolder: the script looks there and walks up to the
+   repository root. The plugin never looks in your home directory:
+   `~/.claude/long-session.json` is always the user file, even when the project is a
+   folder under home that is not a git repository.
 
 A project file comes with the repository, so it is trusted less than your user
 file. Two settings are restricted in it:
@@ -248,6 +281,7 @@ ignored, and a value of the wrong type falls back to its default. See
 | `budget.rules.claude-rules` | paths `.claude/rules/**/*.md`; `max_lines` 200 | Rule files. |
 | `budget.rules.skills` | paths `**/SKILL.md`; `max_lines` 500 | Skill bodies. |
 | `board.enabled` | `true` | Session board. |
+| `board.quiet` | `true` | Add nothing at session start when there is nothing to report (see "Session board"). `false`: add the board every time. |
 | `board.sources` | `["startup", "resume", "clear", "compact"]` | `SessionStart` sources that show the board. |
 | `board.max_lines` | `20` | Hard cap on board lines. |
 | `board.git_timeout_seconds` | `2.0` | Timeout for each git call. |
@@ -276,7 +310,8 @@ tests.
 ## What runs on your machine
 
 Everything is in `hooks/hooks.json`, `skills/` and `scripts/`, as plain Python
-source. The plugin has three hooks and two skills:
+source. The scripts write no bytecode (`__pycache__`), so running them adds nothing
+to the plugin folder. The plugin has three hooks and two skills:
 
 | When | Command | What it does |
 | :- | :- | :- |
@@ -304,28 +339,18 @@ and the instructions they add are the ones quoted in this README and readable in
 - **Your prompt.** With the heavy-tool nudge turned on (off by default), the prompt
   text is matched against your keyword list in memory. It is not stored.
 - **What is stored.** One file per session in the plugin data directory, holding a
-  band number and a timestamp: `{"band": 1, "t": 1767225600}`. The file name is a
+  band number and a timestamp: `{"band": 0, "t": 1767225600}`. The file name is a
   hash of the session id. Files older than seven days are deleted.
 - **Handoff documents.** Claude writes them into your project, where you can read,
   edit and delete them. They are ordinary project files. The plugin never copies
   them anywhere else.
-
-## Using it with your own context reminders
-
-If you already have a hook that reminds Claude about context size or handoffs, both
-it and this plugin will fire, and Claude gets the instruction twice. Keep one: turn
-off your hook, or set `"context": {"enabled": false}` in `~/.claude/long-session.json`
-and keep the board, the skills and the budget check.
-
-The same goes for instructions in CLAUDE.md. If your CLAUDE.md says where handoffs
-go or when to write them, that rule wins over the plugin's defaults.
 
 ## Troubleshooting
 
 | Symptom | Check |
 | :- | :- |
 | No reminder in a long session | The reminder is added to Claude's context, not shown to you. It fires once per band. Run `python3 --version`: the hooks need `python3` on `PATH`. |
-| No board at session start | The board also goes to Claude's context. Set `board.show_to_user` to `true` to see it, or run `python3 scripts/board.py --print` in the project. |
+| No board at session start | By default the board is added only when there is something to report: a branch with no upstream, unpushed commits, handoffs, files over budget or `board.commands` you have set. Set `board.quiet` to `false` to add it every time. The board also goes to Claude's context. Set `board.show_to_user` to `true` to see it, or run `python3 scripts/board.py --print` in the project. |
 | Claude Code asks to approve `python3 .../handoff_info.py` or `budget.py` | Expected: the skills pre-approve nothing. The scripts only read. Choose "don't ask again" to approve one for the project. |
 | The budget check exits with `2` | The project has more files than `budget.max_files`, or the arguments are wrong. The message on stderr says which. |
 | A project setting is ignored | `board.commands` and an absolute `handoff.dir` are accepted only in the user file. |

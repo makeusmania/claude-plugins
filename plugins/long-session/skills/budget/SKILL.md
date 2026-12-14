@@ -9,7 +9,7 @@ disable-model-invocation: true
 Run:
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/budget.py" --root "${CLAUDE_PROJECT_DIR}" --all
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/budget.py" --project-dir "${CLAUDE_PROJECT_DIR}" --all
 ```
 
 Run that command on its own, exactly as written: do not join other commands to it

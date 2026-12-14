@@ -28,6 +28,7 @@ import sys
 import tempfile
 import time
 
+sys.dont_write_bytecode = True  # add no __pycache__ to the plugin folder
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lscommon as C  # noqa: E402
 

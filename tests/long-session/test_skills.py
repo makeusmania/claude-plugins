@@ -34,6 +34,20 @@ class SkillFilesTest(unittest.TestCase):
             self.assertIn('python3 "${CLAUDE_PLUGIN_ROOT}/scripts/' + script + '"', body, name)
             self.assertIn("on its own", body, name)
 
+    def test_skills_pass_the_project_dir(self):
+        # --project-dir lets the script use the repository root when the session
+        # started in a subfolder.
+        for name in SKILLS:
+            _, body = frontmatter(name)
+            self.assertIn('--project-dir "${CLAUDE_PROJECT_DIR}"', body, name)
+            self.assertNotIn("--root", body, name)
+
+    def test_handoff_follows_the_user_language_but_keeps_the_section_heading(self):
+        _, body = frontmatter("handoff")
+        flat = " ".join(body.split())
+        self.assertIn("Write in the language the user writes in", flat)
+        self.assertIn("keep its heading exactly as configured (`handoff.heading`, default `## Handoff`)", flat)
+
     def test_scripts_exist(self):
         for script in SKILLS.values():
             self.assertTrue(os.path.isfile(os.path.join(PLUGIN, "scripts", script)), script)

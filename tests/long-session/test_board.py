@@ -218,6 +218,98 @@ class BoardHookTest(IsolatedTest):
         self.assertTrue(out.startswith("[long-session] Session board"))
 
 
+class SubfolderTest(IsolatedTest):
+    """A session started in a subfolder of a repository uses the repository root."""
+
+    def setUp(self):
+        super().setUp()
+        self.root = self.make_repo()
+        self.write("repo/CLAUDE.md", "x\n" * 250)
+        self.write("repo/docs/handoffs/2020-01-01-topic.md", "# Handoff: topic\n")
+        self.sub = self.path("repo", "sub")
+        os.makedirs(self.sub)
+
+    def assert_root_board(self, out):
+        context = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("CLAUDE.md: lines 250 > 200", context)
+        self.assertIn("docs/handoffs/2020-01-01-topic.md", context)
+        self.assertNotIn("..", context)
+
+    def test_hook_cwd_in_a_subfolder(self):
+        code, out, err = self.run_script("board.py", [], json.dumps({"cwd": self.sub, "source": "startup"}))
+        self.assertEqual(code, 0, err)
+        self.assert_root_board(out)
+
+    def test_project_dir_env_in_a_subfolder(self):
+        os.makedirs(self.path("elsewhere"))
+        code, out, err = self.run_script("board.py", [], json.dumps({"cwd": self.path("elsewhere"), "source": "startup"}),
+                                         env_extra={"CLAUDE_PROJECT_DIR": self.sub})
+        self.assertEqual(code, 0, err)
+        self.assert_root_board(out)
+
+    def test_handoff_info_project_dir(self):
+        code, out, _ = self.run_script("handoff_info.py", ["--project-dir", self.sub])
+        self.assertEqual(code, 0)
+        self.assertIn("project root: " + self.root + "\n", out)
+        self.assertIn("docs/handoffs/2020-01-01-topic.md", out)
+        # --root is used as given
+        code, out, _ = self.run_script("handoff_info.py", ["--root", self.sub])
+        self.assertIn("project root: " + self.sub + "\n", out)
+
+
+class QuietBoardTest(IsolatedTest):
+    """With board.quiet (the default) a clean, pushed repository adds nothing."""
+
+    def setUp(self):
+        super().setUp()
+        self.root = self.make_repo()
+        remote = self.path("remote.git")
+        self.git(self.tmp, "init", "-q", "--bare", remote)
+        self.write("repo/README.md", "hello\n")
+        self.git(self.root, "add", "README.md")
+        self.git(self.root, "commit", "-q", "-m", "first commit")
+        self.git(self.root, "remote", "add", "origin", remote)
+        self.git(self.root, "push", "-q", "-u", "origin", "main")
+
+    def run_hook(self):
+        return self.run_script("board.py", [], json.dumps({"cwd": self.root, "source": "startup"}))
+
+    def test_quiet_until_there_is_something_to_report(self):
+        self.assertEqual(self.run_hook(), (0, "", ""))
+        # an unpushed commit
+        self.write("repo/a.txt", "a\n")
+        self.git(self.root, "add", "a.txt")
+        self.git(self.root, "commit", "-q", "-m", "second commit")
+        code, out, _ = self.run_hook()
+        self.assertIn("ahead 1", out)
+        self.git(self.root, "push", "-q")
+        self.assertEqual(self.run_hook(), (0, "", ""))
+        # a handoff brings the whole board, git lines included
+        handoff = self.write("repo/docs/handoffs/2020-01-01-topic.md", "# Handoff: topic\n")
+        context = json.loads(self.run_hook()[1])["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("docs/handoffs/2020-01-01-topic.md", context)
+        self.assertIn("git: main -> origin/main (ahead 0, behind 0)", context)
+        os.remove(handoff)
+        self.assertEqual(self.run_hook(), (0, "", ""))
+        # quiet can be turned off
+        self.write_json("repo/.claude/long-session.json", {"board": {"quiet": False}})
+        self.assertIn("git: main -> origin/main", self.run_hook()[1])
+
+    def test_print_always_shows_the_board(self):
+        code, out, _ = self.run_script("board.py", ["--print", "--root", self.root])
+        self.assertEqual(code, 0)
+        self.assertTrue(out.startswith("[long-session] Session board"))
+        self.assertIn("git: main -> origin/main (ahead 0, behind 0)", out)
+
+    def test_build_board_quiet_argument(self):
+        cfg = C.deep_merge(C.DEFAULTS, {})
+        self.assertEqual(BD.build_board(self.root, cfg), [])
+        self.assertTrue(BD.build_board(self.root, cfg, quiet=False))
+        lines, notable = BD.git_report(self.root, 2.0)
+        self.assertFalse(notable)
+        self.assertEqual(lines, BD.git_lines(self.root, 2.0))
+
+
 class HandoffInfoTest(IsolatedTest):
     def test_info_output(self):
         root = self.make_repo()

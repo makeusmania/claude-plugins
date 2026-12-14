@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Facts the handoff skill needs, measured now.
 
-    handoff_info.py [--root DIR]
+    handoff_info.py [--root DIR | --project-dir DIR]
+
+--root DIR is used as given; --project-dir DIR (the folder the session runs in)
+is raised to its git repository root.
 
 Prints: where handoffs go (from config), existing handoff documents, git branch
 and status, recent commits, and the current local time. Always exits 0.
@@ -10,6 +13,7 @@ import os
 import sys
 import time
 
+sys.dont_write_bytecode = True  # add no __pycache__ to the plugin folder
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lscommon as C  # noqa: E402
 import board  # noqa: E402
@@ -47,12 +51,15 @@ def info_lines(root, cfg, timeout=3.0):
     return out
 
 
+def _arg(argv, name):
+    if name not in argv:
+        return None
+    i = argv.index(name)
+    return argv[i + 1] if i + 1 < len(argv) else None
+
+
 def main(argv):
-    root = None
-    if "--root" in argv:
-        i = argv.index("--root")
-        root = argv[i + 1] if i + 1 < len(argv) else None
-    root = os.path.abspath(root or C.git_toplevel(os.getcwd()) or os.getcwd())
+    root = C.cli_root(_arg(argv, "--root"), _arg(argv, "--project-dir"))
     cfg = C.load_config(root)
     print("\n".join(info_lines(root, cfg)))
 

@@ -1,7 +1,9 @@
 import json
+import os
+import re
 import unittest
 
-from helpers import IsolatedTest
+from helpers import PLUGIN, IsolatedTest
 
 import context_guard as G
 import lscommon as C
@@ -79,6 +81,15 @@ class BandTest(IsolatedTest):
     def test_sessions_are_independent(self):
         self.assertTrue(G.should_nag(170000, 150000, 50000, "band", "a"))
         self.assertTrue(G.should_nag(170000, 150000, 50000, "band", "b"))
+
+    def test_first_crossing_stores_band_zero_as_the_readme_shows(self):
+        self.assertTrue(self.nag(150000))
+        stored = C.read_json(G._state_file("session-1"))
+        self.assertEqual(stored["band"], 0)
+        with open(os.path.join(PLUGIN, "README.md"), encoding="utf-8") as f:
+            example = re.search(r'`(\{"band": -?\d+, "t": \d+\})`', f.read())
+        self.assertIsNotNone(example)
+        self.assertEqual(json.loads(example.group(1))["band"], stored["band"])
 
 
 class BuildMessagesTest(IsolatedTest):

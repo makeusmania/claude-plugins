@@ -170,6 +170,19 @@ class CliTest(IsolatedTest):
         self.assertEqual(self.run_script("budget.py", ["--root", root])[0], 1)  # user file applies
         self.assertEqual(self.run_script("budget.py", ["--root", root, "--no-user-config"])[0], 0)
 
+    def test_project_dir_checks_the_repo_root(self):
+        self.make_repo()
+        self.write("repo/CLAUDE.md", lines(250))
+        self.write("repo/sub/notes.md", "x\n")
+        sub = self.path("repo", "sub")
+        code, out, _ = self.run_script("budget.py", ["--project-dir", sub])
+        self.assertEqual(code, 1, out)
+        self.assertIn("OVER CLAUDE.md: lines 250 > 200", out)
+        # --root is used as given: only the subfolder is checked
+        code, out, _ = self.run_script("budget.py", ["--root", sub])
+        self.assertEqual(code, 0, out)
+        self.assertIn("0 file(s) checked", out)
+
     def test_usage_errors(self):
         self.assertEqual(self.run_script("budget.py", ["--root", self.path("missing")])[0], 2)
         self.assertEqual(self.run_script("budget.py", ["--bogus"])[0], 2)

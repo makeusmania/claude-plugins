@@ -75,6 +75,7 @@ DEFAULTS = {
     },
     "board": {
         "enabled": True,
+        "quiet": True,
         "sources": ["startup", "resume", "clear", "compact"],
         "max_lines": 20,
         "git_timeout_seconds": 2.0,
@@ -186,12 +187,62 @@ def is_inside(path, root):
         return False
 
 
-def project_root(cwd=None):
-    """Directory to treat as the project: CLAUDE_PROJECT_DIR, else the hook cwd, else os.getcwd()."""
+def repo_root(start, home=None):
+    """Walk up from start to the first directory that holds a .git entry (folder or file).
+
+    Returns None when there is none, or when the walk reaches the home directory:
+    home is never treated as a project, as in find_project_config. Does not run git,
+    so it adds no process to hooks that run on every prompt.
+    """
+    if not start:
+        return None
+    try:
+        cur = os.path.abspath(start)
+    except (TypeError, ValueError):
+        return None
+    home = os.path.realpath(home or os.path.expanduser("~"))
+    while True:
+        if os.path.realpath(cur) == home:
+            return None
+        if os.path.exists(os.path.join(cur, ".git")):
+            return cur
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            return None
+        cur = parent
+
+
+def project_root(cwd=None, home=None):
+    """Directory to treat as the project.
+
+    Starts from CLAUDE_PROJECT_DIR, else the hook cwd, else os.getcwd(), and returns
+    the repository root that holds it, so a session started in a subfolder still
+    uses the project root. Outside git, the start folder itself.
+    """
+    start = None
     for cand in (os.environ.get("CLAUDE_PROJECT_DIR"), cwd):
-        if cand and os.path.isdir(cand):
-            return os.path.abspath(cand)
-    return os.getcwd()
+        if cand and isinstance(cand, str) and os.path.isdir(cand):
+            start = os.path.abspath(cand)
+            break
+    if start is None:
+        start = os.getcwd()
+    return repo_root(start, home) or start
+
+
+def cli_root(root=None, project_dir=None):
+    """Project root for a script run by hand or by a skill.
+
+    --root DIR is used as given. --project-dir DIR (the folder a session runs in)
+    is raised to its repository root. Without either: the git top level of the
+    current directory, else the current directory.
+    """
+    if root:
+        return os.path.abspath(root)
+    if project_dir:
+        start = os.path.abspath(project_dir)
+        return (repo_root(start) if os.path.isdir(start) else None) or start
+    cwd = os.getcwd()
+    return os.path.abspath(git_toplevel(cwd) or cwd)
 
 
 def load_config(project_dir=None, user_path=None, extra_path=None):

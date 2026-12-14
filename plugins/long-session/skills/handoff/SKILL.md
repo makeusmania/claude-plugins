@@ -13,7 +13,7 @@ It must stand on its own: the next session has none of this context.
 Run this first and use its output for paths, branch, commit hashes and dates:
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/handoff_info.py" --root "${CLAUDE_PROJECT_DIR}"
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/handoff_info.py" --project-dir "${CLAUDE_PROJECT_DIR}"
 ```
 
 Run that command on its own, exactly as written: do not join other commands to it
@@ -76,6 +76,12 @@ One or two sentences: what "done" means.
 ```
 
 Rules:
+- Write in the language the user writes in, section headings and the paste-ready
+  line included. The paste-ready line names the translated section heading. Keep
+  paths, commands and commit hashes as they are.
+- Exception: when the handoff is a section inside another document, keep its
+  heading exactly as configured (`handoff.heading`, default `## Handoff`). The
+  session board finds the section by that heading.
 - Facts must be measured (from the script or git), not recalled. Every commit
   listed must exist in `git log`.
 - Never put secrets, tokens or credentials in a handoff.
@@ -84,8 +90,8 @@ Rules:
 
 ## 4. Tell the user
 
-End your reply with the paste-ready line from "Start here", on its own line, for
-example:
+End your reply, in the same language as the handoff, with the paste-ready line from
+"Start here", on its own line, for example:
 
 `Read docs/handoffs/2025-01-31-auth-refactor.md and continue from "Remaining work", step 1.`
 

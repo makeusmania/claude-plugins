@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Size budgets for files Claude loads every session or reads often.
 
-    budget.py [--root DIR] [--config FILE] [--no-user-config] [--all] [--json]
+    budget.py [--root DIR | --project-dir DIR] [--config FILE] [--no-user-config] [--all] [--json]
 
 Checks each enabled rule in `budget.rules` (globs relative to the project root)
 against `max_bytes`, `max_lines` and `max_tokens` (a rough estimate: about four
@@ -16,6 +16,7 @@ import json
 import os
 import sys
 
+sys.dont_write_bytecode = True  # add no __pycache__ to the plugin folder
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lscommon as C  # noqa: E402
 
@@ -125,18 +126,18 @@ def summary_lines(results):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Check file size budgets (exit 1 when over).")
-    ap.add_argument("--root", help="project root (default: git top level of the current directory)")
+    ap.add_argument("--root", help="project root, used as given (default: git top level of the current directory)")
+    ap.add_argument("--project-dir", help="folder the session runs in; its git repository root is checked")
     ap.add_argument("--config", help="extra config file, applied last")
     ap.add_argument("--no-user-config", action="store_true", help="ignore the user-level config file")
     ap.add_argument("--all", action="store_true", help="list every checked file, not just failures")
     ap.add_argument("--json", action="store_true", help="print results as JSON")
     args = ap.parse_args(argv)
 
-    root = args.root or C.git_toplevel(os.getcwd()) or os.getcwd()
+    root = C.cli_root(args.root, args.project_dir)
     if not os.path.isdir(root):
         sys.stderr.write("budget: not a directory: {}\n".format(root))
         return 2
-    root = os.path.abspath(root)
     cfg = C.load_config(root, user_path="" if args.no_user_config else None, extra_path=args.config)
     results, checked, truncated = check(root, cfg, timeout=10.0)
     over = sorted({r["path"] for r in results if r["over"]})
