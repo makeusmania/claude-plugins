@@ -76,8 +76,7 @@ async function endWait($: EngineInterface) {
   await update($, jobs, j => (j === null ? null : { ...j, endAt: j.endAt + wait, waited: j.waited + wait }))
 }
 
-async function flip($: EngineInterface, field: string, isOn: boolean) {
-  const { deny } = await $.config.set({ key: `${NAME}.${field}`, value: !isOn })
+function tellDeny($: EngineInterface, deny: string | undefined) {
   if (deny !== undefined) $.ui.toast(`Not changed: ${deny}`)
 }
 
@@ -220,12 +219,7 @@ export const register: Register = (on, raw) => {
     const limits = current(meter.limits, now)
     const isTerminal = e.surface === 'terminal'
     const minutes = (n: number) => `${n < 10 ? n : Math.round(n)}m`
-    const switches = [
-      ['show_finish_time', 'Finish time', options.hasFinish],
-      ['show_model', 'Model', options.hasModel],
-      ['show_usage', 'Usage', options.hasUsage],
-      ['auto_correct', 'Correct estimates', options.isCorrecting],
-    ] as const
+    const label = (name: string, isOn: boolean) => `${name}: ${isOn ? 'on' : 'off'}`
 
     return (
       <Box flexDirection="column" gap={1}>
@@ -269,9 +263,27 @@ export const register: Register = (on, raw) => {
           {limits.length === 0 && <Text dimColor>No usage limits reported yet (subscriptions only, after a reply).</Text>}
         </Box>
         <Box gap={1} flexWrap="wrap">
-          {switches.map(([field, label, isOn]) => (
-            <Button key={field} label={`${label}: ${isOn ? 'on' : 'off'}`} onPress={() => flip($, field, isOn)} />
-          ))}
+          {/* Each key is written out, so that a reader (and the directory's check) sees which settings can change. */}
+          <Button
+            key="show_finish_time"
+            label={label('Finish time', options.hasFinish)}
+            onPress={async () => tellDeny($, (await $.config.set({ key: 'finish-line.show_finish_time', value: !options.hasFinish })).deny)}
+          />
+          <Button
+            key="show_model"
+            label={label('Model', options.hasModel)}
+            onPress={async () => tellDeny($, (await $.config.set({ key: 'finish-line.show_model', value: !options.hasModel })).deny)}
+          />
+          <Button
+            key="show_usage"
+            label={label('Usage', options.hasUsage)}
+            onPress={async () => tellDeny($, (await $.config.set({ key: 'finish-line.show_usage', value: !options.hasUsage })).deny)}
+          />
+          <Button
+            key="auto_correct"
+            label={label('Correct estimates', options.isCorrecting)}
+            onPress={async () => tellDeny($, (await $.config.set({ key: 'finish-line.auto_correct', value: !options.isCorrecting })).deny)}
+          />
         </Box>
         {isTerminal && <Text dimColor>Tab moves between switches, Enter presses one, Esc closes.</Text>}
       </Box>
