@@ -39,6 +39,12 @@ export function clock(ms: number): string {
   return `${two(d.getHours())}:${two(d.getMinutes())}`
 }
 
+/** Minutes from now to then, rounded up: 23m, 1h 05m. */
+export function leftText(ms: number): string {
+  const minutes = Math.max(1, Math.ceil(ms / MINUTE))
+  return minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${two(minutes % 60)}m`
+}
+
 /** claude-opus-5-6 -> Opus 5.6; anything else stays as it is. */
 export function modelName(id: string): string {
   const [, family, major, minor] = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[.*\])?$/.exec(id) ?? []
@@ -148,8 +154,8 @@ export function parts(meter: Meter, job: Job | null, turn: Turn, options: Option
   }
   if (options.hasFinish && job !== null && isShown(job, turn, now)) {
     const end = endOf(job, turn, now)
-    const text = now > end ? `~${clock(end)} passed` : `done ~${clock(end)}`
-    out.push({ text, short: text, ...(now > end && { color: 'yellow' as const }) })
+    const short = now > end ? `~${clock(end)} passed` : `done ~${clock(end)}`
+    out.push({ text: now > end ? short : `${short} (${leftText(end - now)})`, short, ...(now > end && { color: 'yellow' as const }) })
   }
   return out
 }
@@ -157,7 +163,7 @@ export function parts(meter: Meter, job: Job | null, turn: Turn, options: Option
 const SGR = { yellow: '\x1b[33m', red: '\x1b[31m' }
 const paint = (text: string, color?: 'yellow' | 'red') => (color ? `${SGR[color]}${text}\x1b[39m` : text)
 
-/** The parts as one line that fits: without reset times, then without the model, then the finish time alone. */
+/** The parts as one line that fits: without reset times and minutes left, then without the model, then the finish time alone. */
 export function line(list: readonly Part[], columns: number): string {
   const shapes = [
     list.map(p => ({ text: p.text, color: p.color })),
@@ -167,4 +173,30 @@ export function line(list: readonly Part[], columns: number): string {
   ]
   const fits = shapes.find(s => s.map(p => p.text).join(' · ').length <= columns) ?? []
   return fits.map(p => paint(p.text, p.color)).join(' · ')
+}
+
+const ESCAPES = /\x1b\[[0-9;:]*m|\x1b\]8;[^\x07\x1b]*(?:\x07|\x1b\\)/g
+const EMOJI_STYLE = /\p{Emoji}\ufe0f/gu // drawn as a picture, two columns wide
+const NO_WIDTH = /[\p{Mn}\p{Me}\p{Cf}]/u
+const WIDE = /[\u1100-\u115f\u2e80-\u303e\u3041-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6\u{20000}-\u{3fffd}]|\p{Emoji_Presentation}/u
+
+/** The terminal columns a text takes, its colors and links left out. */
+export function widthOf(text: string): number {
+  let width = 0
+  for (const char of text.replace(ESCAPES, '').replace(EMOJI_STYLE, '__')) width += NO_WIDTH.test(char) ? 0 : WIDE.test(char) ? 2 : 1
+  return width
+}
+
+// Columns kept free. `columns` counts the padding of the user's status line setting, which a
+// plugin cannot read: this has room for a padding of 2 on each side.
+const EDGE = 4
+const MIN_GAP = 3
+
+/** The user's status line with this one at its right end; below it when there is no room or it has more rows. */
+export function place(theirs: string, mine: string, columns: number, maxRows: number): string {
+  if (theirs === '') return mine
+  const rows = theirs.split('\n').length
+  const gap = columns - EDGE - widthOf(theirs) - widthOf(mine)
+  if (rows === 1 && gap >= MIN_GAP) return `${theirs}${' '.repeat(gap)}${mine}`
+  return `${theirs}${rows >= maxRows ? ' · ' : '\n'}${mine}`
 }

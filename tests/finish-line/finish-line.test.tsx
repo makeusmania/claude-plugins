@@ -2,8 +2,8 @@ import { expect, mock, test } from 'claude-code/testing'
 
 import type { Job, Turn } from '../types'
 import {
-  LONG_WORK, MINUTE, addRun, clock, correction, current, endOf, line, modelName, nudge, parseOptions,
-  parseRuns, parts, plan, runOf,
+  LONG_WORK, MINUTE, addRun, clock, correction, current, endOf, leftText, line, modelName, nudge, parseOptions,
+  parseRuns, parts, place, plan, runOf, widthOf,
 } from './core'
 
 const TOOL = 'mcp__finish-line__eta'
@@ -71,7 +71,7 @@ test('when Claude is told', () => {
 
 test('the line, and what goes first when it is narrow', () => {
   const list = parts(METER, job(), IDLE, ON, NOON)
-  const full = 'Opus 5.6 high · 5h 20% (13:30) · 7d 91% (Sat 12:00) · done ~12:30'
+  const full = 'Opus 5.6 high · 5h 20% (13:30) · 7d 91% (Sat 12:00) · done ~12:30 (30m)'
   expect(plain(line(list, 200))).toBe(full)
   expect(plain(line(list, full.length))).toBe(full)
   expect(plain(line(list, full.length - 1))).toBe('Opus 5.6 high · 5h 20% · 7d 91% · done ~12:30')
@@ -79,6 +79,29 @@ test('the line, and what goes first when it is narrow', () => {
   expect(plain(line(list, 15))).toBe('done ~12:30')
   expect(line(list, 5)).toBe('')
   expect(line(list, 200)).toMatch(/\x1b\[31m7d 91%/)
+})
+
+test('minutes left', () => {
+  expect([1, MINUTE, 22.2 * MINUTE, 60 * MINUTE, 65 * MINUTE].map(leftText)).toEqual(['1m', '1m', '23m', '1h 00m', '1h 05m'])
+})
+
+test('widths leave out colors and links and count wide characters twice', () => {
+  expect(widthOf('\x1b[2m\x1b[38;5;12mab\x1b[0m')).toBe(2)
+  expect(widthOf('\x1b]8;;https://example.com\x07ab\x1b]8;;\x07')).toBe(2)
+  expect(widthOf('세션 23% │ ⚠')).toBe(12)
+  expect(widthOf('日本🚀')).toBe(6)
+  expect(widthOf('⚠️ ⚙️ ⏱️')).toBe(8)
+})
+
+test('the line goes to the right end when there is room, else below', () => {
+  const mine = 'done ~12:30 (30m)'
+  const right = place('세션', mine, 80, 5)
+  expect([right.startsWith('세션   '), right.endsWith(mine), widthOf(right)]).toEqual([true, true, 76])
+  expect(place('세션', mine, 28, 5)).toBe(`세션   ${mine}`)
+  expect(place('세션', mine, 27, 5)).toBe(`세션\n${mine}`)
+  expect(place('a\nb', mine, 80, 5)).toBe(`a\nb\n${mine}`)
+  expect(place('a\nb', mine, 80, 2)).toBe(`a\nb · ${mine}`)
+  expect(place('', mine, 80, 5)).toBe(mine)
 })
 
 test('parts can be left out, and old readings are', () => {
@@ -140,11 +163,11 @@ test('a finish time from the tool to the store, less the wait for the user', asy
   expect(seen.tools).toEqual(['eta'])
   await begin($)
   expect((await eta($, { minutes: 30, what: 'build' })).deny).toBe(undefined)
-  expect(await shown($)).toMatch(/^mine\n.*done ~12:30$/)
+  expect(await shown($)).toMatch(/^mine {3,}Opus.*done ~12:30 \(30m\)$/)
   await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' })
   await time.advance(10 * MINUTE)
   await $.session.state({ status: 'busy' })
-  expect(await shown($)).toMatch(/done ~12:40$/)
+  expect(await shown($)).toMatch(/done ~12:40 \(\d+m\)$/)
   await time.advance(15 * MINUTE)
   await finish($)
   expect(await shown($)).not.toMatch(/done/)
@@ -159,7 +182,7 @@ test('past runs correct the next estimate', async ($, on) => {
   await $.session.start(START)
   await begin($)
   await eta($, { minutes: 60 })
-  expect(await shown($)).toMatch(/done ~12:15$/)
+  expect(await shown($)).toMatch(/done ~12:15 \(\d+m\)$/)
 })
 
 test('stopped work is not kept, and work with a background command is held', async ($, on) => {
@@ -174,7 +197,7 @@ test('stopped work is not kept, and work with a background command is held', asy
   await eta($, { minutes: 30 })
   await $.classic.Stop({ stop_hook_active: false, background_tasks: [{ id: 'b', type: 'shell', status: 'running', description: 'x' }] } as any)
   await finish($)
-  expect(await shown($)).toMatch(/done ~12:30$/)
+  expect(await shown($)).toMatch(/done ~12:30 \(\d+m\)$/)
   await time.advance(5 * MINUTE)
   await begin($)
   await finish($)
@@ -203,7 +226,7 @@ test('minutes that make no sense are refused', async ($, on) => {
 test('a line without room for a row joins the last one', async ($, on) => {
   engine(on)
   await $.session.start(START)
-  expect(await shown($, { maxRows: 1 })).toMatch(/^mine · Opus 5\.6/)
+  expect(await shown($, { maxRows: 1, columns: 55 })).toMatch(/^mine · Opus 5\.6/)
   expect(await shown($, { text: null })).toMatch(/^Opus 5\.6/)
   expect(await shown($, { maxRows: 0 })).toBe('mine')
 })
