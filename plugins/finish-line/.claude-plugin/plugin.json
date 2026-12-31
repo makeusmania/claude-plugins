@@ -1,7 +1,7 @@
 {
   "name": "finish-line",
   "displayName": "Finish Line",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Shows when Claude expects to finish the current work and the minutes left, next to the model, effort and usage limits, in one line under the prompt. Finish times are corrected from how long past work really took, and time spent waiting for you is left out. /finish-line opens a panel with the details and switches. No network.",
   "author": {
     "name": "makeusmania",

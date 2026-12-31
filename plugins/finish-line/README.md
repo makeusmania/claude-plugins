@@ -69,16 +69,18 @@ the switches, Enter presses one, Esc closes the panel.
 
 ### Finish time
 
-- Claude is asked to estimate at the start of work that will take more than 5 minutes.
-  If a turn passes 5 minutes without an estimate, Claude is reminded once. After you
-  approve a plan it is asked once, and once more if the shown time passes.
+- The description of the `eta` tool asks Claude to estimate at the start of work that will
+  take more than 5 minutes, and again when the time left changes a lot.
+- The plugin adds plain facts for Claude to read, never an instruction: that a turn has
+  passed 5 minutes and shows no finish time, that a plan was approved and shows none, or
+  that the shown time has passed. Each at most once.
 - When the shown time has passed, it turns yellow: `~16:35 passed`. After an hour it is
   hidden.
 - When Claude ends its turn, the time clears and the estimate is kept beside the actual
   minutes. If a background command is still running, the time stays until the next turn
   ends. Work you stop, or that ends in an error, is not kept.
-- If you send another message while a time is shown, Claude is told to change it if your
-  message does.
+- If you send another message while a time is shown, that time is added for Claude to
+  read. Your message is not changed.
 
 ### Correction
 
@@ -123,7 +125,7 @@ A switch applies to every open session.
 - Usage per model (such as a separate weekly limit for one model) is not shown: Claude
   Code does not give it to plugins.
 - Usage limits appear after the first reply, and only with a subscription.
-- The `eta` tool and its reminders add a small amount of text to Claude's context.
+- The `eta` tool and these facts add a small amount of text to Claude's context.
   With finish times off, a new session adds none.
 - Before Claude Code 2.1.333 the plugin does not load and says so. Claude Code itself
   starts as usual (tried with 2.1.332 and 2.1.322).
@@ -139,8 +141,8 @@ makes no network calls.
 | A session starts | Registers the `/finish-line` command and, in a terminal, the `eta` tool. Reads the model and the usage limits from Claude Code. |
 | Claude makes a request (`turn.step`) | Notes the model and the effort level. The request and Claude's reply pass through unchanged; no tool call is added or changed. |
 | Claude calls `eta` | Sets or clears the finish time. This is the plugin's own tool, and the only one it answers. |
-| Another tool finishes | May add one of the reminders described above to what Claude reads. Never blocks or changes a tool call. |
-| You send a message while a time is shown | Adds one note for Claude about the shown time. Your text is not changed. |
+| Another tool finishes | May add one of three facts for Claude to read: "This work has run for more than 5 minutes. The user sees no finish time for it.", "The user has approved a plan and sees no finish time for it." or "The finish time the user sees has passed." Never blocks or changes a tool call or its result. |
+| You send a message while a time is shown | Adds one fact for Claude to read: the shown time and the words naming the work. Your text is not changed. |
 | Claude waits for you, or ends its turn | Moves the time, or clears it and keeps the two numbers. |
 | Claude Code runs its Stop hooks (`classic.Stop`) | Reads whether a background command is still running. Changes nothing. |
 | You run `/finish-line` | Opens the panel. |

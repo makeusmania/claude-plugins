@@ -118,22 +118,27 @@ export function plan(job: Job | null, minutes: number, what: string, now: number
   }
 }
 
-/** What to tell Claude after a tool call, or undefined for nothing. */
-export function nudge(tool: string, job: Job | null, turn: Turn, now: number): 'plan' | 'long' | 'late' | undefined {
+/** Which note goes with a tool result, or undefined for none. */
+export function noteFor(tool: string, job: Job | null, turn: Turn, now: number): 'plan' | 'long' | 'late' | undefined {
   if (job !== null) return now > job.endAt && !job.isLateTold ? 'late' : undefined
   if (tool === 'ExitPlanMode') return 'plan'
   return turn.startedAt > 0 && !turn.isTold && now - turn.startedAt > LONG_WORK ? 'long' : undefined
 }
 
-export const NUDGES = {
-  plan: '[finish-line] If carrying out this plan will take more than 5 minutes, call the eta tool in the same message as your first tool call.',
-  long: '[finish-line] This work has run for more than 5 minutes and has no finish time. Unless it ends within a minute, call the eta tool together with your next tool call.',
-  late: '[finish-line] The finish time shown to the user has passed. Estimate what is left and call the eta tool together with your next tool call.',
+// Plain facts about what the user sees. When to call the tool is in the tool's own description.
+export const NOTES = {
+  plan: '[finish-line] The user has approved a plan and sees no finish time for it.',
+  long: '[finish-line] This work has run for more than 5 minutes. The user sees no finish time for it.',
+  late: '[finish-line] The finish time the user sees has passed.',
 }
 
-export const promptNote = (job: Job) =>
-  `[finish-line] The user sees a finish time for ${job.what === '' ? 'the work under way' : JSON.stringify(job.what)}. ` +
-  'If this message changes when it ends, call the eta tool with the new minutes left; if that work is over, call it with action "done".'
+/** What the user sees as they send a message; undefined once the time is hidden. */
+export function promptNote(job: Job, turn: Turn, now: number): string | undefined {
+  if (!isShown(job, turn, now)) return undefined
+  const end = endOf(job, turn, now)
+  const work = job.what === '' ? 'the work under way' : JSON.stringify(job.what)
+  return `[finish-line] The user sees a finish time of ${clock(end)} for ${work}${now > end ? ', which has passed' : ''}.`
+}
 
 /** The parts of the line, in the order they are drawn. */
 export function parts(meter: Meter, job: Job | null, turn: Turn, options: Options, now: number): Part[] {
