@@ -84,6 +84,7 @@ test('a relay call clears the session once the turn has ended', async ($, on) =>
   const seen = engine(on, true)
   await $.session.start(START)
   expect(seen.tools).toBe(1)
+  await $.tool.call({ tool: 'ExitPlanMode' } as any)
   await $.tool.call({ tool: TOOL, status: 'continue', handoff: 'docs/handoffs/a.md' } as any)
   expect(seen.loads).toHaveLength(0)
   await $.turn.complete(END)
@@ -95,6 +96,7 @@ test('a draft in the prompt box stops it', async ($, on) => {
   const clock = mock.clock(on)
   const seen = engine(on, true)
   await $.session.start(START)
+  await $.tool.call({ tool: 'ExitPlanMode' } as any)
   await $.tool.call({ tool: TOOL, status: 'continue', handoff: 'docs/handoffs/a.md' } as any)
   await $.turn.complete(END)
   seen.draft = 'wait'
@@ -112,6 +114,21 @@ test('a turn that ends without the relay call is asked about once', async ($, on
   await $.turn.complete(END)
   expect(seen.prompts).toHaveLength(1)
   expect(seen.prompts[0]).toContain('without a call to the relay tool')
+})
+
+test('Claude cannot turn it on, or back on after the user stopped it', async ($, on) => {
+  const clock = mock.clock(on)
+  const seen = engine(on, true)
+  on('session.stop', () => ({ isTurnRunning: true }))
+  const call = { tool: TOOL, status: 'continue', handoff: 'docs/handoffs/a.md' } as any
+  await $.session.start(START)
+  expect((await $.tool.call(call)).deny).toContain('/relay')
+  await $.tool.call({ tool: 'ExitPlanMode' } as any)
+  await $.session.stop({ isTurnRunning: true } as any)
+  expect((await $.tool.call(call)).deny).toContain('/relay')
+  await $.turn.complete(END)
+  await clock.advance(10000)
+  expect(seen.loads).toHaveLength(0)
 })
 
 test('turned off, it adds no tool and submits nothing', async ($, on) => {

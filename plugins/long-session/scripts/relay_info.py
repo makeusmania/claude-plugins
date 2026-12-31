@@ -3,7 +3,7 @@
 
     relay_info.py config                     the `relay` settings (user file only)
     relay_info.py check --handoff PATH       is PATH a handoff inside this project, its hash, git HEAD
-    relay_info.py mark --session ID on|off   note that the relay speaks for this session, so
+    relay_info.py mark --session ID armed|ready|off   what the relay does in this session, so
                                              context_guard.py keeps its own reminders to itself
 
 Reads only, except `mark`, which writes one small file in the plugin data folder.
@@ -68,7 +68,7 @@ def main(argv):
     elif mode == "check":
         out = check(_arg(argv, "--handoff"), root)
     elif mode == "mark":
-        context_guard.write_relay(_arg(argv, "--session"), argv[-1] == "on")
+        context_guard.write_relay(_arg(argv, "--session"), argv[-1])
         out = {"ok": True}
     else:
         out = {"ok": False, "reason": "unknown mode"}

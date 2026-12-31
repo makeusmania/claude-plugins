@@ -47,11 +47,14 @@ class RelayTest(IsolatedTest):
         t = self.transcript([self.assistant(5, 1000, 170000)])
         cfg = C.load_config(None)
         data = {"session_id": "one", "transcript_path": t, "prompt": "next"}
-        context_guard.write_relay("one", True)
+        context_guard.write_relay("one", "ready")
+        self.assertEqual(context_guard.build_messages("plan", data, cfg), [])
+        self.assertEqual(len(context_guard.build_messages("prompt", dict(data), cfg)), 1)
+        context_guard.write_relay("one", "armed")
         self.assertEqual(context_guard.build_messages("prompt", data, cfg), [])
         self.assertEqual(context_guard.build_messages("plan", data, cfg), [])
         self.assertEqual(len(context_guard.build_messages("plan", dict(data, session_id="two"), cfg)), 1)
-        context_guard.write_relay("one", False)
+        context_guard.write_relay("one", "off")
         self.assertEqual(len(context_guard.build_messages("plan", data, cfg)), 1)
 
     @unittest.skipUnless(shutil.which("claude"), "needs the claude command")

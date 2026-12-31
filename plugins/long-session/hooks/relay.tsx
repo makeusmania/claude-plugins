@@ -37,9 +37,9 @@ async function info($: EngineInterface, args: readonly string[]): Promise<string
   return ran.stdout
 }
 
-/** Tells context_guard.py whether this session's reminders are the relay's. */
+/** Tells context_guard.py which of this session's reminders are the relay's. */
 async function mark($: EngineInterface) {
-  await info($, ['mark', '--session', await $.session.id(), isReady ? 'on' : 'off'])
+  await info($, ['mark', '--session', await $.session.id(), isArmed ? 'armed' : isReady ? 'ready' : 'off'])
 }
 
 async function addTool($: EngineInterface, isDeferred: boolean) {
@@ -65,7 +65,7 @@ async function addTool($: EngineInterface, isDeferred: boolean) {
   })
 }
 
-function arm() {
+async function arm($: EngineInterface) {
   isArmed = true
   session = 1
   stale = 0
@@ -73,6 +73,8 @@ function arm() {
   hasAsked = false
   pending = null
   last = null
+  $.ui.invalidate('ui.render')
+  await mark($)
 }
 
 function stop($: EngineInterface, why: string, title = 'Relay stopped') {
@@ -81,6 +83,7 @@ function stop($: EngineInterface, why: string, title = 'Relay stopped') {
   pending = null
   $.ui.invalidate('ui.render')
   if (wasArmed) {
+    void mark($).catch(() => undefined)
     $.ui.toast(`${title}: ${why}`)
     void $.ui.notify(`${title}: ${why}`, { title: 'long-session' })
   }
@@ -155,6 +158,7 @@ export const register: Register = on => {
       isArmed = false
       pending = null
       $.ui.invalidate('ui.render')
+      await mark($)
       return { text: 'Relay is off for this work.' }
     }
     if (word === 'status') {
@@ -164,10 +168,8 @@ export const register: Register = on => {
     if (!isReady) {
       isReady = true
       await addTool($, true)
-      await mark($)
     }
-    arm()
-    $.ui.invalidate('ui.render')
+    await arm($)
     await $.session.append({ message: { type: 'user', content: [{ type: 'text', text: armedText() }] } })
     return { text: 'Relay is on. Tell Claude what to carry to the end.' }
   })
@@ -177,10 +179,10 @@ export const register: Register = on => {
     if (!isReady || e.agentId !== undefined || ran.deny !== undefined || ran.isError) return ran
     const added: string[] = []
     if (e.tool === 'ExitPlanMode') {
-      arm()
-      $.ui.invalidate('ui.render')
+      await arm($)
       added.push(armedText())
     }
+    if (!isArmed) return ran
     const { tokens } = (await $.session.usage()).context
     const now = bandOf(tokens ?? 0, config)
     if (now > band && e.tool !== TOOL) {
@@ -199,6 +201,7 @@ export const register: Register = on => {
       return { result: 'Noted. Tell the user in your reply and end your turn.' }
     }
     if (status !== 'continue') return { deny: 'status must be "continue", "done" or "blocked".' }
+    if (!isArmed) return { deny: 'The relay is not on for this work. The user can turn it on with /relay.' }
     const check = parseCheck(await info($, ['check', '--handoff', handoff ?? '']))
     if (!check.ok) return { deny: `No relay: ${check.reason}` }
     const target = { path: check.path ?? '', hash: check.hash ?? '', head: check.head ?? '' }
@@ -209,7 +212,6 @@ export const register: Register = on => {
       return { deny: `No relay: ${why}. Tell the user where the handoff is and end your turn.` }
     }
     stale = count
-    isArmed = true
     pending = target
     return { result: 'A fresh session will continue from the handoff. End your turn now.' }
   }).catch(() => ({ deny: 'The relay failed. Tell the user where the handoff is.' }))

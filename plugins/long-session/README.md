@@ -122,7 +122,8 @@ and `/relay status` tells you where it is.
 
 **What stops it**
 
-- Esc while Claude is working, the Stop button, or `/relay off`.
+- Esc while Claude is working, the Stop button, or `/relay off`. Claude cannot turn it
+  back on. You can, with `/relay`.
 - Text in the prompt box during the countdown. Your draft is left alone.
 - Claude reports that only you can unblock the work, or ends a turn without reporting
   after being asked once.
@@ -133,7 +134,8 @@ and `/relay status` tells you where it is.
   more, as long as Claude Code is still running.
 
 **What it does not do.** It never changes the permission mode and approves nothing: a
-permission prompt waits for you as usual. The prompts it submits are marked as sent by
+permission prompt waits for you as usual. That includes the first call of the `relay`
+tool in a permission mode that asks, so approve it once with "don't ask again". The prompts it submits are marked as sent by
 the plugin, not typed by you. It does not run in `claude -p`, the desktop app or the VS
 Code extension's own panel; there the plugin works as it does without the relay.
 
@@ -154,7 +156,7 @@ than the number shown. Calls made by subagents (`isSidechain`) are ignored. If a
 compaction happened after that call, the compacted size is used instead.
 
 It adds instructions only through `additionalContext`, which Claude sees and you
-don't. It never blocks a prompt or a tool. In a session where the relay is on, the relay
+don't. It never blocks a prompt or a tool. While the relay is carrying work, it
 gives its own instructions and these reminders stay quiet.
 
 - **Prompt over `context.long_threshold`** (default 150,000 tokens): Claude is told
@@ -410,7 +412,7 @@ instruction is readable in `scripts/context_guard.py` and `hooks/relay-core.ts`.
 - **What is stored.** One file per session in the plugin data directory, holding a
   band number and a timestamp: `{"band": 0, "t": 1767225600}`. The file name is a
   hash of the session id. The relay adds one more such file per session while it is on,
-  holding `{"relay": true}` and a timestamp. Files older than seven days are deleted.
+  holding `{"relay": "ready"}` or `"armed"` and a timestamp. Files older than seven days are deleted.
 - **Handoff documents.** Claude writes them into your project, where you can read,
   edit and delete them. They are ordinary project files. The plugin never copies
   them anywhere else.

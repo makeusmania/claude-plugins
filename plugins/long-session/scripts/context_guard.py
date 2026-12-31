@@ -147,16 +147,22 @@ def _relay_file(session_key):
     return _state_file(session_key).replace("band-", "band-relay-")
 
 
-def write_relay(session_key, is_on):
-    """Note that the relay module speaks for this session (or no longer does)."""
+def read_relay(session_key):
+    """'armed' (carrying work), 'ready' (will arm when a plan is approved) or 'off'."""
+    state = C.read_json(_relay_file(session_key)).get("relay") if session_key else None
+    return state if state in ("armed", "ready") else "off"
+
+
+def write_relay(session_key, state):
+    """Note what the relay module does in this session."""
     if not session_key:
         return
     path = _relay_file(session_key)
     try:
-        if is_on:
+        if state in ("armed", "ready"):
             os.makedirs(state_dir(), exist_ok=True)
             with open(path, "w", encoding="utf-8") as f:
-                json.dump({"relay": True, "t": int(time.time())}, f)
+                json.dump({"relay": state, "t": int(time.time())}, f)
         elif os.path.exists(path):
             os.remove(path)
     except OSError:
@@ -253,9 +259,9 @@ def build_messages(mode, data, cfg):
         return []
     session_key = str(data.get("session_id") or data.get("transcript_path") or "")
     msgs = []
-    # The relay module gives its own instructions, which end in a fresh session
-    # that starts by itself instead of a line for the user to paste.
-    is_relayed = bool(session_key) and os.path.exists(_relay_file(session_key))
+    # The relay module gives its own instructions, which end in a fresh session that
+    # starts by itself. An approved plan arms it, so "ready" is enough there.
+    is_relayed = read_relay(session_key) in (("armed", "ready") if mode == "plan" else ("armed",))
     if C.get_bool(ctx_cfg, "enabled", True) and not is_relayed:
         if mode == "plan":
             if ctx >= C.get_num(ctx_cfg, "plan_threshold", 100000):
