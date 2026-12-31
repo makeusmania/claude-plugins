@@ -3,14 +3,14 @@
 See when Claude expects to finish, without asking.
 
 ```
-Opus 5.6 high · 5h 26% (17:30) · 7d 56% (Fri 10:00) · done ~16:35
+Opus 5.6 high · 5h 26% (17:30) · 7d 56% (Fri 10:00) · done ~16:35 (23m)
 ```
 
 One line under the prompt, in the terminal:
 
 | Part | What it shows |
 | :- | :- |
-| Finish time | The time of day the current work should end. Claude estimates it for work over 5 minutes. |
+| Finish time | The time of day the current work should end, and the minutes left. Claude estimates it for work over 5 minutes. |
 | Model and effort | The model and effort level of the last request. |
 | Usage limits | How much of the 5-hour and weekly limits is used, and when each resets. |
 
@@ -37,7 +37,8 @@ claude plugin install finish-line@session-tools
 To try it without installing, start Claude Code with
 `claude --plugin-dir path/to/plugins/finish-line`.
 
-If you already have a status line, it stays. This line is added below it.
+If you already have a status line, it stays. This line goes to its right end when there is
+room, and below it when there is not or when yours has more than one row.
 
 ## Examples
 
@@ -47,7 +48,7 @@ If you already have a status line, it stays. This line is added below it.
 Move the upload API to the new storage client and get the tests green.
 ```
 
-Claude calls the plugin's `eta` tool with its first step, and `done ~16:35` appears.
+Claude calls the plugin's `eta` tool with its first step, and `done ~16:35 (23m)` appears.
 You go for coffee. A permission prompt you answer 10 minutes later moves the time to
 `done ~16:45`. When Claude finishes, the time disappears.
 
@@ -97,8 +98,8 @@ as 100%. The numbers are the ones Claude Code received with its last reply.
 
 ### Narrow terminals
 
-When the line does not fit, the reset times go first, then the model, then everything
-but the finish time.
+When the line does not fit, the reset times and the minutes left go first, then the
+model, then everything but the finish time.
 
 ## Configuration
 
@@ -162,6 +163,7 @@ makes no network calls.
 | No line at all | Check `claude --version` (2.1.333 or later) and that the plugin is on in `/plugin`. A status line that fills every row leaves little room; make the window wider. |
 | No finish time | The work is short, or finish times are off in `/finish-line`. |
 | No usage limits | They need a subscription and a first reply. `usage_from` may be hiding them. |
+| The end of the line is cut | Your `statusLine` setting has a `padding` of 3 or more, which a plugin cannot see. Use 2 or less. |
 | Times are far off | The correction needs 3 finished pieces of work. After a change in the kind of work, it takes a few more to follow. |
 
 To remove it: `claude plugin uninstall finish-line@session-tools`.

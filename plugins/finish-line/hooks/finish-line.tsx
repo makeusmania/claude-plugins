@@ -9,8 +9,8 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Job, Meter, Turn } from '../types'
 import type { Options } from './core'
 import {
-  NUDGES, addRun, clock, correction, current, endOf, isShown, levelColor, limitLabel, line,
-  modelName, nudge, parseOptions, parseRuns, parts, plan, promptNote, resetText, runOf,
+  NUDGES, addRun, clock, correction, current, endOf, isShown, leftText, levelColor, limitLabel, line,
+  modelName, nudge, parseOptions, parseRuns, parts, place, plan, promptNote, resetText, runOf,
 } from './core'
 
 const NAME = 'finish-line'
@@ -202,10 +202,7 @@ export const register: Register = (on, raw) => {
     const { text, columns, maxRows } = e.props
     const mine = line(parts(await read($, meters), await read($, jobs), await read($, turns), options, await $.clock.now()), columns)
     if (mine === '' || maxRows < 1) return next(e)
-    const theirs = text ?? ''
-    if (theirs === '') return next({ ...e, props: { ...e.props, text: mine } })
-    const isTight = theirs.split('\n').length >= maxRows
-    return next({ ...e, props: { ...e.props, text: `${theirs}${isTight ? ' · ' : '\n'}${mine}` } })
+    return next({ ...e, props: { ...e.props, text: place(text ?? '', mine, columns, maxRows) } })
   })
 
   on('ui.render', { component: 'Pane', requestId: NAME }, async ($, e) => {
@@ -226,7 +223,7 @@ export const register: Register = (on, raw) => {
         <Box flexDirection="column">
           {job !== null && isShown(job, turn, now) ? (
             <Text bold>
-              {now > endOf(job, turn, now) ? `~${clock(endOf(job, turn, now))} passed` : `Done ~${clock(endOf(job, turn, now))}`}
+              {now > endOf(job, turn, now) ? `~${clock(endOf(job, turn, now))} passed` : `Done ~${clock(endOf(job, turn, now))} (${leftText(endOf(job, turn, now) - now)})`}
               {job.what === '' ? '' : ` · ${job.what}`}
             </Text>
           ) : (
