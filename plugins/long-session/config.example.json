@@ -5,6 +5,12 @@
     "band_size": 50000,
     "repeat": "band"
   },
+  "relay": {
+    "enabled": false,
+    "threshold": 150000,
+    "max_sessions": 10,
+    "countdown_seconds": 10
+  },
   "heavy_tools": {
     "enabled": true,
     "threshold": 60000,

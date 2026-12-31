@@ -23,6 +23,13 @@ DEFAULTS = {
         "repeat": "band",
         "max_scan_bytes": 4000000,
     },
+    "relay": {
+        "enabled": False,
+        "threshold": 150000,
+        "band_size": 50000,
+        "max_sessions": 10,
+        "countdown_seconds": 10,
+    },
     "heavy_tools": {
         "enabled": False,
         "threshold": 60000,
@@ -88,8 +95,8 @@ DEFAULTS = {
 }
 
 # Keys that may only come from the user-level file, never from a project file,
-# because they make the plugin run programs.
-USER_ONLY_KEYS = (("board", "commands"),)
+# because they make the plugin run programs or let work go on without the user.
+USER_ONLY_KEYS = (("board", "commands"), ("relay",))
 
 # Paths that a project file may only set to a location inside the project:
 # relative, with no ".." segment. Anything else is dropped from the project layer,

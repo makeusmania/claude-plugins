@@ -1,5 +1,6 @@
 {
-  "description": "long-session: context-size handoff nudges and a measured session-start board",
+  "description": "long-session: context-size handoff nudges, a measured session-start board, and an opt-in relay that clears a long session and continues from its handoff",
+  "modules": ["./relay.tsx"],
   "hooks": {
     "UserPromptSubmit": [
       {

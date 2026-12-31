@@ -10,6 +10,7 @@ continue in a fresh session. This plugin makes that routine:
 | Part | Kind | What it does |
 | :- | :- | :- |
 | Context guard | `UserPromptSubmit` and `PostToolUse` (`ExitPlanMode`) hooks | Measures the context size from the session transcript. Over a threshold, tells Claude to write a handoff at the next task boundary and give you a one-line prompt for a new session. Right after you approve a plan in an already long session, tells Claude to write the handoff before executing. |
+| Relay (off by default) | Hooks module and the `/relay` command | Carries approved work to the end without you: when the context is large, Claude writes the handoff, the conversation is cleared, and a fresh session starts from the file by itself. You turn it on. See [Relay](#relay). |
 | `handoff` | Skill (`/long-session:handoff`) | Tells Claude what a handoff contains and where it goes, and to update an existing handoff for the same topic instead of creating a duplicate. |
 | Size budgets | Script and skill (`/long-session:budget`) | Checks CLAUDE.md, `.claude/rules/`, `SKILL.md` and any files you configure against byte, line and approximate-token budgets. Exits 1 when something is over, so it also works in CI and pre-commit. |
 | Session board | `SessionStart` hook | Adds a short status to Claude's context at session start: git branch, upstream and dirty counts, unpushed commits, the last commit, current handoff documents, and files over budget. Every line is measured when the session starts, not copied from a status file someone forgot to update. When there is nothing to report, it adds nothing. |
@@ -29,7 +30,8 @@ What it does that a plain handoff command does not:
 - **It stays on your machine.** Python standard library only, no network calls, no
   telemetry, no account.
 
-Requirements: `python3` (3.8 or later) on `PATH`, and `git` for the git parts.
+Requirements: `python3` (3.8 or later) on `PATH`, and `git` for the git parts. The relay
+also needs Claude Code 2.1.333 or later, in a terminal.
 
 ## Install
 
@@ -87,6 +89,58 @@ one for the same topic.
 Claude runs the budget check and reports, for example, `CLAUDE.md: lines 236 > 200`,
 and suggests what could move out of the always-loaded file.
 
+**4. You want a long plan finished while you are away.** With the relay on, approve the
+plan and leave. A plan that would fill one conversation runs as several short sessions
+in the same terminal, each starting from the handoff the last one wrote.
+
+## Relay
+
+Without the relay, a long job stops partway: Claude writes a handoff, and nothing
+happens until you notice, open a new session and paste the line. The relay does that
+part.
+
+**Turn it on** in your own `~/.claude/long-session.json`, then restart Claude Code:
+
+```json
+{ "relay": { "enabled": true } }
+```
+
+From then on it starts whenever you approve a plan. For work without a plan, type
+`/relay`, which also works for one session when the setting is off. `/relay off` ends it
+and `/relay status` tells you where it is.
+
+**What happens**
+
+1. After each tool call the plugin reads the context size. Past `relay.threshold`, Claude
+   is told to finish the current step, check it, write the handoff and call the `relay`
+   tool.
+2. When that turn has ended, a line above the prompt counts down
+   (`relay.countdown_seconds`).
+3. The conversation is cleared, as `/clear` does. The old one stays in `/resume`.
+4. A prompt is submitted that names the handoff, and the next session continues.
+5. When the work is finished, Claude reports it and the relay ends with a notification.
+
+**What stops it**
+
+- Esc while Claude is working, the Stop button, or `/relay off`.
+- Text in the prompt box during the countdown. Your draft is left alone.
+- Claude reports that only you can unblock the work, or ends a turn without reporting
+  after being asked once.
+- `relay.max_sessions` sessions, or two in a row that changed neither a commit nor the
+  handoff.
+- A handoff that is missing, empty, outside the project, or changed after the relay call.
+- An API error. If a usage limit caused it, the relay waits for the reset and tries once
+  more, as long as Claude Code is still running.
+
+**What it does not do.** It never changes the permission mode and approves nothing: a
+permission prompt waits for you as usual. The prompts it submits are marked as sent by
+the plugin, not typed by you. It does not run in `claude -p`, the desktop app or the VS
+Code extension's own panel; there the plugin works as it does without the relay.
+
+**Before you leave it alone**, know that it uses your plan's usage without you watching,
+and that a new session knows only what the handoff and the repository say. Start with
+work that commits as it goes, so each step can be reviewed or reverted.
+
 ## How it behaves
 
 ### Context guard
@@ -100,7 +154,8 @@ than the number shown. Calls made by subagents (`isSidechain`) are ignored. If a
 compaction happened after that call, the compacted size is used instead.
 
 It adds instructions only through `additionalContext`, which Claude sees and you
-don't. It never blocks a prompt or a tool.
+don't. It never blocks a prompt or a tool. In a session where the relay is on, the relay
+gives its own instructions and these reminders stay quiet.
 
 - **Prompt over `context.long_threshold`** (default 150,000 tokens): Claude is told
   that if the request starts a new large task, or a large task just finished, it
@@ -239,8 +294,9 @@ Settings come from three layers. Later layers override earlier ones:
    folder under home that is not a git repository.
 
 A project file comes with the repository, so it is trusted less than your user
-file. Two settings are restricted in it:
+file. Three settings are restricted in it:
 
+- `relay` is ignored, so a cloned repository cannot make Claude work on without you.
 - `board.commands` is ignored (see "Session board").
 - `handoff.dir` must be a relative path inside the project. An absolute path or one
   with `..` is ignored, and the user-file or default value is used instead. To keep
@@ -264,6 +320,11 @@ ignored, and a value of the wrong type falls back to its default. See
 | `context.band_size` | `50000` | Width of a reminder band above `long_threshold`. |
 | `context.repeat` | `"band"` | `"band"`: once per band. `"every"`: every prompt over the threshold. |
 | `context.max_scan_bytes` | `4000000` | Most bytes of transcript tail to scan for the latest usage record. |
+| `relay.enabled` | `false` | User file only, like every `relay` key. Turns the relay on (see "Relay"). |
+| `relay.threshold` | `150000` | Tokens at which Claude is told to hand over. |
+| `relay.band_size` | `50000` | It is told again each time the context grows by this much. |
+| `relay.max_sessions` | `10` | Most sessions one relay may use (at most 50). |
+| `relay.countdown_seconds` | `10` | Time to stop it before the conversation is cleared (at least 3). |
 | `heavy_tools.enabled` | `false` | Heavy-tool nudge. |
 | `heavy_tools.threshold` | `60000` | Tokens at which the nudge can fire. |
 | `heavy_tools.keywords` | `["browser", "chrome", "web page", "dashboard", "screenshot", "log in to", "sign in to", "click on"]` | Case-insensitive phrases matched against the prompt. Replace the list for other languages or tools. |
@@ -303,6 +364,10 @@ tests.
 - The hooks call `python3` through `sh`, so they need `python3` on `PATH`. On
   Windows, Claude Code runs shell-form hooks in Git Bash. This setup has not been
   tested on Windows.
+- Before Claude Code 2.1.333 the relay's module does not load, and the debug log says so.
+  The hooks and skills work as usual (tried on 2.1.250 and 2.1.332).
+- The relay relies on `$.session.load` and `$.prompt.submit`, which the plugin API types
+  describe. If a release changes them, the relay stops and leaves the handoff in place.
 - Thresholds are in tokens of context, not money. Tune them for your model and plan.
 - Git is called with `--no-optional-locks`, so the board's `git status` does not
   take the index lock and cannot collide with a commit running in another session.
@@ -311,13 +376,16 @@ tests.
 
 Everything is in `hooks/hooks.json`, `skills/` and `scripts/`, as plain Python
 source. The scripts write no bytecode (`__pycache__`), so running them adds nothing
-to the plugin folder. The plugin has three hooks and two skills:
+to the plugin folder. The plugin has three hooks, one hooks module and two skills:
 
 | When | Command | What it does |
 | :- | :- | :- |
 | Every prompt you send | `python3 scripts/context_guard.py prompt` | Reads the hook input, the end of this session's transcript file (at most `context.max_scan_bytes`), the config files and the band state file. May write the band state file. Prints nothing, or a short instruction for Claude. |
 | Right after you approve a plan | `python3 scripts/context_guard.py plan` | The same reads. Prints nothing, or the handoff-before-executing instruction. |
 | Session start | `python3 scripts/board.py` | Runs `git status`, `git rev-list`, `git log`, `git rev-parse` and `git ls-files` (none of them changes the repository), reads the first lines of handoff files for their titles, and reads the files matched by budget rules to measure them. Runs your `board.commands`, if you set any in the user file. |
+| Session start, in the module | `python3 scripts/relay_info.py config` and `mark` | Reads the config files. When the relay is on, `mark` writes a small file in the plugin data directory so that the context guard stays quiet. |
+| Relay on: after each tool call, and when a turn ends | `hooks/relay.tsx` | Reads the context size and usage limits from Claude Code. Adds an instruction for Claude, clears the conversation and submits prompts, as described in "Relay". |
+| Relay on: the `relay` tool | `python3 scripts/relay_info.py check` | Reads the handoff file to hash it, and runs `git rev-parse HEAD`. |
 | `/long-session:handoff` | `python3 scripts/handoff_info.py` | Reads the branch, status and recent commits with the same read-only git commands, and lists handoff files. Claude then writes or edits one Markdown file in your project, under your normal edit permissions. |
 | `/long-session:budget` | `python3 scripts/budget.py` | Lists files with `git ls-files` and measures the ones matched by budget rules. |
 
@@ -325,9 +393,10 @@ The skills pre-approve nothing (they declare no `allowed-tools`), so Claude Code
 asks you before a skill runs its script, as for any other command. The plugin does
 not change Claude Code settings or permissions, does not install
 packages, does not download anything and does not open network connections. The
-hooks only add text to Claude's context. They never block a prompt or a tool call,
-and the instructions they add are the ones quoted in this README and readable in
-`scripts/context_guard.py`.
+hooks only add text to Claude's context. They never block a prompt or a tool call.
+With the relay off, which is the default, the module adds only the `/relay` command.
+With it on, the module also clears the conversation and submits prompts. Every
+instruction is readable in `scripts/context_guard.py` and `hooks/relay-core.ts`.
 
 ## Privacy
 
@@ -340,7 +409,8 @@ and the instructions they add are the ones quoted in this README and readable in
   text is matched against your keyword list in memory. It is not stored.
 - **What is stored.** One file per session in the plugin data directory, holding a
   band number and a timestamp: `{"band": 0, "t": 1767225600}`. The file name is a
-  hash of the session id. Files older than seven days are deleted.
+  hash of the session id. The relay adds one more such file per session while it is on,
+  holding `{"relay": true}` and a timestamp. Files older than seven days are deleted.
 - **Handoff documents.** Claude writes them into your project, where you can read,
   edit and delete them. They are ordinary project files. The plugin never copies
   them anywhere else.
@@ -353,7 +423,9 @@ and the instructions they add are the ones quoted in this README and readable in
 | No board at session start | By default the board is added only when there is something to report: a branch with no upstream, unpushed commits, handoffs, files over budget or `board.commands` you have set. Set `board.quiet` to `false` to add it every time. The board also goes to Claude's context. Set `board.show_to_user` to `true` to see it, or run `python3 scripts/board.py --print` in the project. |
 | Claude Code asks to approve `python3 .../handoff_info.py` or `budget.py` | Expected: the skills pre-approve nothing. The scripts only read. Choose "don't ask again" to approve one for the project. |
 | The budget check exits with `2` | The project has more files than `budget.max_files`, or the arguments are wrong. The message on stderr says which. |
-| A project setting is ignored | `board.commands` and an absolute `handoff.dir` are accepted only in the user file. |
+| A project setting is ignored | `relay`, `board.commands` and an absolute `handoff.dir` are accepted only in the user file. |
+| `/relay` is not listed | It needs Claude Code 2.1.333 or later in a terminal. |
+| The relay stopped | The notification says why. Type `/relay` and tell Claude to continue from the handoff. |
 
 To turn everything off without uninstalling, set `"enabled": false` in
 `~/.claude/long-session.json`. To remove the plugin:

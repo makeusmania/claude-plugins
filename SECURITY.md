@@ -15,7 +15,9 @@ For anything else, open an issue:
 
 Each plugin's README has a "What runs on your machine" section that lists every
 command it runs and every file it reads or writes. The plugins in this repository
-make no network calls and install no packages.
+make no network calls and install no packages. long-session's relay, which is off by
+default and can be turned on only by the user, clears the conversation and submits
+prompts. It does not change permissions or approve tool calls.
 
 ## Supported versions
 

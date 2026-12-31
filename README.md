@@ -21,7 +21,7 @@ or use `/plugin` inside Claude Code. Restart the session after installing.
 
 | Plugin | What it does |
 | :- | :- |
-| [long-session](plugins/long-session/README.md) | Tells Claude to write a handoff when the context passes a token threshold (once per 50k band, and before running a plan approved late), provides the handoff skill, checks CLAUDE.md and skill files against size budgets, and adds a measured git and handoff board at session start. Local Python, no network. |
+| [long-session](plugins/long-session/README.md) | Tells Claude to write a handoff when the context passes a token threshold (once per 50k band, and before running a plan approved late), provides the handoff skill, checks CLAUDE.md and skill files against size budgets, and adds a measured git and handoff board at session start. With the relay turned on, a long session is cleared and continues from its handoff by itself. Local, no network. |
 
 ## Layout
 

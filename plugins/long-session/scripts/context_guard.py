@@ -143,6 +143,26 @@ def write_band(session_key, band):
         pass
 
 
+def _relay_file(session_key):
+    return _state_file(session_key).replace("band-", "band-relay-")
+
+
+def write_relay(session_key, is_on):
+    """Note that the relay module speaks for this session (or no longer does)."""
+    if not session_key:
+        return
+    path = _relay_file(session_key)
+    try:
+        if is_on:
+            os.makedirs(state_dir(), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"relay": True, "t": int(time.time())}, f)
+        elif os.path.exists(path):
+            os.remove(path)
+    except OSError:
+        pass
+
+
 def _prune(d, max_age=7 * 86400):
     now = time.time()
     try:
@@ -233,7 +253,10 @@ def build_messages(mode, data, cfg):
         return []
     session_key = str(data.get("session_id") or data.get("transcript_path") or "")
     msgs = []
-    if C.get_bool(ctx_cfg, "enabled", True):
+    # The relay module gives its own instructions, which end in a fresh session
+    # that starts by itself instead of a line for the user to paste.
+    is_relayed = bool(session_key) and os.path.exists(_relay_file(session_key))
+    if C.get_bool(ctx_cfg, "enabled", True) and not is_relayed:
         if mode == "plan":
             if ctx >= C.get_num(ctx_cfg, "plan_threshold", 100000):
                 msgs.append(msg_plan(ctx))

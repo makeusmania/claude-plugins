@@ -88,7 +88,14 @@ Rules:
 - Do not commit or push unless the repository's own instructions say handoffs are
   committed; follow those instructions if they exist.
 
-## 4. Tell the user
+## 4. Hand over
+
+**If the long-session relay is on** (its message told you to call the `relay` tool), call
+that tool with status `continue` and the path of this file, then end your turn. A fresh
+session starts by itself, so do not give the user a line to paste. Skip the rest of this
+section.
+
+Otherwise tell the user.
 
 End your reply, in the same language as the handoff, with the paste-ready line from
 "Start here", on its own line, for example:

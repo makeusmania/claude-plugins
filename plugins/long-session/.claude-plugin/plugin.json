@@ -1,8 +1,8 @@
 {
   "name": "long-session",
   "displayName": "Long Session",
-  "version": "0.1.4",
-  "description": "Tells Claude to write a handoff when the context passes a token threshold (once per 50k band, and before running a plan approved late), checks CLAUDE.md and skill files against size budgets, and adds a measured git and handoff board at session start. Local Python, no network.",
+  "version": "0.2.0",
+  "description": "Tells Claude to write a handoff when the context passes a token threshold (once per 50k band, and before running a plan approved late), checks CLAUDE.md and skill files against size budgets, and adds a measured git and handoff board at session start. Optional relay, off by default: clears a long session and continues from its handoff by itself, so an approved plan can run to the end. Local, no network.",
   "author": {
     "name": "makeusmania",
     "url": "https://github.com/makeusmania"
@@ -23,6 +23,8 @@
     "hooks",
     "claude-md",
     "budget",
-    "tokens"
+    "tokens",
+    "relay",
+    "autonomous"
   ]
 }
