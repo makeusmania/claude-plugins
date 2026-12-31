@@ -1,0 +1,170 @@
+// The rules of finish-line, as plain functions: no `$`, no clock of their own.
+import type { Job, Limit, Meter, Turn } from '../types'
+
+export type Run = { estimate: number; actual: number } // minutes
+export type Options = {
+  hasFinish: boolean
+  hasModel: boolean
+  hasUsage: boolean
+  usageFrom: number
+  isCorrecting: boolean
+}
+export type Part = { text: string; short: string; color?: 'yellow' | 'red' }
+
+export const MINUTE = 60_000
+export const LONG_WORK = 5 * MINUTE // work past this should have a finish time
+const HIDE_AFTER = 60 * MINUTE // a time this far past says nothing
+const KEPT_RUNS = 20
+const USED_RUNS = 5
+const NEEDED_RUNS = 3
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const LABELS: Record<string, string> = { five_hour: '5h', seven_day: '7d', spend_limit: 'spend' }
+
+export function parseOptions(raw: Record<string, unknown>): Options {
+  const from = Number(raw['usage_from'] ?? 0)
+  return {
+    hasFinish: raw['show_finish_time'] !== false,
+    hasModel: raw['show_model'] !== false,
+    hasUsage: raw['show_usage'] !== false,
+    usageFrom: Number.isFinite(from) ? from : 0,
+    isCorrecting: raw['auto_correct'] !== false,
+  }
+}
+
+const two = (n: number) => String(n).padStart(2, '0')
+
+/** The time of day on this computer: 16:40. */
+export function clock(ms: number): string {
+  const d = new Date(ms)
+  return `${two(d.getHours())}:${two(d.getMinutes())}`
+}
+
+/** claude-opus-5-6 -> Opus 5.6; anything else stays as it is. */
+export function modelName(id: string): string {
+  const [, family, major, minor] = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[.*\])?$/.exec(id) ?? []
+  if (family === undefined || major === undefined) return id
+  return `${family.charAt(0).toUpperCase()}${family.slice(1)} ${major}${minor === undefined ? '' : `.${minor}`}`
+}
+
+export const limitLabel = (kind: string) => LABELS[kind] ?? kind
+
+export function resetText(limit: Limit): string {
+  const at = Date.parse(limit.resetsAt ?? '')
+  if (Number.isNaN(at)) return ''
+  return limit.kind === 'five_hour' ? clock(at) : `${DAYS[new Date(at).getDay()]} ${clock(at)}`
+}
+
+/** Limits whose window has not reset since they were read. */
+export function current(limits: readonly Limit[], now: number): Limit[] {
+  return limits.filter(l => !(Date.parse(l.resetsAt ?? '') <= now))
+}
+
+export function levelColor(percent: number): 'yellow' | 'red' | undefined {
+  return percent >= 90 ? 'red' : percent >= 70 ? 'yellow' : undefined
+}
+
+/** What to multiply an estimate by: the middle actual/estimate of the last runs. */
+export function correction(runs: readonly Run[]): number {
+  const ratios = runs.slice(-USED_RUNS).map(r => r.actual / r.estimate).sort((a, b) => a - b)
+  if (ratios.length < NEEDED_RUNS) return 1
+  const mid = ratios.length >> 1
+  const middle = ratios.length % 2 === 1 ? ratios[mid]! : (ratios[mid - 1]! + ratios[mid]!) / 2
+  return Math.min(10, Math.max(0.05, middle))
+}
+
+/** What the store held, whatever it was. */
+export function parseRuns(raw: unknown): Run[] {
+  if (!Array.isArray(raw)) return []
+  return raw.filter(r => r !== null && typeof r === 'object' && r.estimate > 0 && r.actual > 0)
+    .map(r => ({ estimate: Number(r.estimate), actual: Number(r.actual) }))
+}
+
+export function addRun(runs: readonly Run[], run: Run): Run[] {
+  return [...runs, run].slice(-KEPT_RUNS)
+}
+
+export function runOf(job: Job, now: number): Run {
+  const actual = Math.max(0.1, (now - job.startedAt - job.waited) / MINUTE)
+  return { estimate: job.estimate, actual: Math.round(actual * 10) / 10 }
+}
+
+/** The end of the work, moved by a wait that is still going on. */
+export function endOf(job: Job, turn: Turn, now: number): number {
+  return job.endAt + (turn.waitingSince > 0 ? now - turn.waitingSince : 0)
+}
+
+export const isShown = (job: Job, turn: Turn, now: number) => now - endOf(job, turn, now) <= HIDE_AFTER
+
+/**
+ * The work with a new estimate. An estimate made after the shown time passed is
+ * taken as it is: the correction has already been wrong for this work.
+ */
+export function plan(job: Job | null, minutes: number, what: string, now: number, factor: number): Job {
+  const isPast = job !== null && now > job.endAt
+  return {
+    what: what || job?.what || '',
+    startedAt: job?.startedAt ?? now,
+    endAt: now + minutes * (isPast ? 1 : factor) * MINUTE,
+    estimate: job?.estimate ?? minutes,
+    waited: job?.waited ?? 0,
+    isLateTold: false,
+    isHeld: false,
+  }
+}
+
+/** What to tell Claude after a tool call, or undefined for nothing. */
+export function nudge(tool: string, job: Job | null, turn: Turn, now: number): 'plan' | 'long' | 'late' | undefined {
+  if (job !== null) return now > job.endAt && !job.isLateTold ? 'late' : undefined
+  if (tool === 'ExitPlanMode') return 'plan'
+  return turn.startedAt > 0 && !turn.isTold && now - turn.startedAt > LONG_WORK ? 'long' : undefined
+}
+
+export const NUDGES = {
+  plan: '[finish-line] If carrying out this plan will take more than 5 minutes, call the eta tool in the same message as your first tool call.',
+  long: '[finish-line] This work has run for more than 5 minutes and has no finish time. Unless it ends within a minute, call the eta tool together with your next tool call.',
+  late: '[finish-line] The finish time shown to the user has passed. Estimate what is left and call the eta tool together with your next tool call.',
+}
+
+export const promptNote = (job: Job) =>
+  `[finish-line] The user sees a finish time for ${job.what === '' ? 'the work under way' : JSON.stringify(job.what)}. ` +
+  'If this message changes when it ends, call the eta tool with the new minutes left; if that work is over, call it with action "done".'
+
+/** The parts of the line, in the order they are drawn. */
+export function parts(meter: Meter, job: Job | null, turn: Turn, options: Options, now: number): Part[] {
+  const out: Part[] = []
+  if (options.hasModel && meter.model !== '') {
+    const name = modelName(meter.model)
+    out.push({ text: meter.effort === '' ? name : `${name} ${meter.effort}`, short: '' })
+  }
+  if (options.hasUsage) {
+    for (const limit of current(meter.limits, now)) {
+      const percent = Math.floor(limit.percentUsed)
+      if (percent < options.usageFrom) continue
+      const short = `${limitLabel(limit.kind)} ${percent}%`
+      const reset = resetText(limit)
+      const color = levelColor(percent)
+      out.push({ text: reset === '' ? short : `${short} (${reset})`, short, ...(color && { color }) })
+    }
+  }
+  if (options.hasFinish && job !== null && isShown(job, turn, now)) {
+    const end = endOf(job, turn, now)
+    const text = now > end ? `~${clock(end)} passed` : `done ~${clock(end)}`
+    out.push({ text, short: text, ...(now > end && { color: 'yellow' as const }) })
+  }
+  return out
+}
+
+const SGR = { yellow: '\x1b[33m', red: '\x1b[31m' }
+const paint = (text: string, color?: 'yellow' | 'red') => (color ? `${SGR[color]}${text}\x1b[39m` : text)
+
+/** The parts as one line that fits: without reset times, then without the model, then the finish time alone. */
+export function line(list: readonly Part[], columns: number): string {
+  const shapes = [
+    list.map(p => ({ text: p.text, color: p.color })),
+    list.map(p => ({ text: p.short || p.text, color: p.color })),
+    list.filter(p => p.short !== '').map(p => ({ text: p.short, color: p.color })),
+    list.slice(-1).map(p => ({ text: p.short || p.text, color: p.color })),
+  ]
+  const fits = shapes.find(s => s.map(p => p.text).join(' · ').length <= columns) ?? []
+  return fits.map(p => paint(p.text, p.color)).join(' · ')
+}

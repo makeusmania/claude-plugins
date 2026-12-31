@@ -18,6 +18,8 @@ command it runs and every file it reads or writes. The plugins in this repositor
 make no network calls and install no packages. long-session's relay, which is off by
 default and can be turned on only by the user, clears the conversation and submits
 prompts. It does not change permissions or approve tool calls.
+finish-line runs no commands at all: it is a module inside Claude Code that draws one
+line and a panel, offers Claude one tool, and stores estimated and actual minutes.
 
 ## Supported versions
 

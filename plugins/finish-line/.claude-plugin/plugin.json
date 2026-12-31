@@ -1,0 +1,65 @@
+{
+  "name": "finish-line",
+  "displayName": "Finish Line",
+  "version": "0.1.0",
+  "description": "Shows when Claude expects to finish the current work, next to the model, effort and usage limits, in one line under the prompt. Finish times are corrected from how long past work really took, and time spent waiting for you is left out. /finish-line opens a panel with the details and switches. No network.",
+  "author": {
+    "name": "makeusmania",
+    "url": "https://github.com/makeusmania"
+  },
+  "homepage": "https://github.com/makeusmania/claude-plugins/tree/main/plugins/finish-line",
+  "repository": "https://github.com/makeusmania/claude-plugins",
+  "documentationUrl": "https://github.com/makeusmania/claude-plugins/blob/main/plugins/finish-line/README.md",
+  "supportUrl": "https://github.com/makeusmania/claude-plugins/issues",
+  "privacyPolicyUrl": "https://github.com/makeusmania/claude-plugins/blob/main/plugins/finish-line/README.md#privacy",
+  "license": "MIT",
+  "icon": "./.claude-plugin/icon.png",
+  "keywords": [
+    "status-line",
+    "eta",
+    "estimate",
+    "finish-time",
+    "usage",
+    "rate-limits",
+    "model",
+    "effort"
+  ],
+  "types": "./types/index.d.ts",
+  "engines": {
+    "claude-code": ">=2.1.333"
+  },
+  "userConfig": {
+    "show_finish_time": {
+      "type": "boolean",
+      "title": "Finish time",
+      "description": "Ask Claude for an estimate on work over 5 minutes and show when it should end.",
+      "default": true
+    },
+    "show_model": {
+      "type": "boolean",
+      "title": "Model and effort",
+      "description": "Show the model and its effort level.",
+      "default": true
+    },
+    "show_usage": {
+      "type": "boolean",
+      "title": "Usage limits",
+      "description": "Show how much of the 5-hour and weekly limits is used (subscriptions only).",
+      "default": true
+    },
+    "usage_from": {
+      "type": "number",
+      "title": "Show usage from (%)",
+      "description": "Keep a limit out of the line until this much of it is used. The panel always shows both.",
+      "default": 0,
+      "min": 0,
+      "max": 100
+    },
+    "auto_correct": {
+      "type": "boolean",
+      "title": "Correct estimates",
+      "description": "After 3 finished pieces of work, scale each new estimate by how long the last 5 really took.",
+      "default": true
+    }
+  }
+}
