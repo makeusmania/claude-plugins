@@ -9,10 +9,11 @@ claude plugin marketplace add makeusmania/claude-plugins   # from GitHub
 claude plugin marketplace add ./path/to/clone              # from a local checkout
 ```
 
-Then install a plugin:
+Then install the plugins you want:
 
 ```bash
 claude plugin install long-session@session-tools
+claude plugin install finish-line@session-tools
 ```
 
 or use `/plugin` inside Claude Code. Restart the session after installing.
@@ -22,6 +23,7 @@ or use `/plugin` inside Claude Code. Restart the session after installing.
 | Plugin | What it does |
 | :- | :- |
 | [long-session](plugins/long-session/README.md) | Tells Claude to write a handoff when the context passes a token threshold (once per 50k band, and before running a plan approved late), provides the handoff skill, checks CLAUDE.md and skill files against size budgets, and adds a measured git and handoff board at session start. Local Python, no network. |
+| [finish-line](plugins/finish-line/README.md) | Shows when Claude expects to finish the current work, next to the model, effort and usage limits, in one line under the prompt. Finish times are corrected from how long past work really took. /finish-line opens a panel with the details and switches. No commands, no network. |
 
 ## Layout
 

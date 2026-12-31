@@ -16,6 +16,8 @@ For anything else, open an issue:
 Each plugin's README has a "What runs on your machine" section that lists every
 command it runs and every file it reads or writes. The plugins in this repository
 make no network calls and install no packages.
+finish-line runs no commands at all: it is a module inside Claude Code that draws one
+line and a panel, offers Claude one tool, and stores estimated and actual minutes.
 
 ## Supported versions
 

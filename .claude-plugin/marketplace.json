@@ -12,6 +12,13 @@
       "description": "Tells Claude to write a handoff when the context passes a token threshold (once per 50k band, and before running a plan approved late), checks CLAUDE.md and skill files against size budgets, and adds a measured git and handoff board at session start. Local Python, no network.",
       "category": "productivity",
       "tags": ["context", "context-window", "handoff", "session", "session-start", "budget"]
+    },
+    {
+      "name": "finish-line",
+      "source": "./plugins/finish-line",
+      "description": "Shows when Claude expects to finish the current work, next to the model, effort and usage limits, in one line under the prompt. Finish times are corrected from how long past work really took. /finish-line opens a panel with the details and switches. No commands, no network.",
+      "category": "productivity",
+      "tags": ["status-line", "eta", "finish-time", "usage", "rate-limits", "model"]
     }
   ]
 }

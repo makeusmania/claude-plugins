@@ -1,0 +1,4 @@
+{
+  "description": "finish-line: one line under the prompt with the expected finish time, model and usage limits, and a panel at /finish-line",
+  "modules": ["./finish-line.tsx"]
+}
