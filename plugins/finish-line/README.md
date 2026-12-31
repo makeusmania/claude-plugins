@@ -136,12 +136,14 @@ makes no network calls.
 | When | What it does |
 | :- | :- |
 | A session starts | Registers the `/finish-line` command and, in a terminal, the `eta` tool. Reads the model and the usage limits from Claude Code. |
-| Claude makes a request | Notes the model and the effort level. |
-| Claude calls `eta` | Sets or clears the finish time. |
+| Claude makes a request (`turn.step`) | Notes the model and the effort level. The request and Claude's reply pass through unchanged; no tool call is added or changed. |
+| Claude calls `eta` | Sets or clears the finish time. This is the plugin's own tool, and the only one it answers. |
 | Another tool finishes | May add one of the reminders described above to what Claude reads. Never blocks or changes a tool call. |
 | You send a message while a time is shown | Adds one note for Claude about the shown time. Your text is not changed. |
 | Claude waits for you, or ends its turn | Moves the time, or clears it and keeps the two numbers. |
-| You press a switch | Changes that setting of this plugin in your Claude Code user settings. |
+| Claude Code runs its Stop hooks (`classic.Stop`) | Reads whether a background command is still running. Changes nothing. |
+| You run `/finish-line` | Opens the panel. |
+| You press a switch | Changes one of this plugin's own settings in your Claude Code user settings: `show_finish_time`, `show_model`, `show_usage` or `auto_correct`. It never changes permissions, any other setting or an environment variable. |
 
 ## Privacy
 

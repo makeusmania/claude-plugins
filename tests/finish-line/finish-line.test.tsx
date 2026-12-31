@@ -227,6 +227,12 @@ test('the panel draws and switches on every surface', async ($, on) => {
     await ui.unmount()
   }
   expect(seen.sets).toEqual(Array(4).fill(['finish-line.show_model', false]))
+  seen.sets.length = 0
+  const fields = ['show_finish_time', 'show_model', 'show_usage', 'auto_correct']
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  for (const key of fields) await ui.press({ key })
+  await ui.unmount()
+  expect(seen.sets).toEqual(fields.map(key => [`finish-line.${key}`, false]))
 })
 
 test('with finish times off no tool is offered', { options: { show_finish_time: false } }, async ($, on) => {
