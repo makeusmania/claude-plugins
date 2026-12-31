@@ -9,8 +9,8 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Job, Meter, Turn } from '../types'
 import type { Options } from './core'
 import {
-  NUDGES, addRun, clock, correction, current, endOf, isShown, leftText, levelColor, limitLabel, line,
-  modelName, nudge, parseOptions, parseRuns, parts, place, plan, promptNote, resetText, runOf,
+  NOTES, addRun, clock, correction, current, endOf, isShown, leftText, levelColor, limitLabel, line,
+  modelName, noteFor, parseOptions, parseRuns, parts, place, plan, promptNote, resetText, runOf,
 } from './core'
 
 const NAME = 'finish-line'
@@ -40,7 +40,8 @@ async function addTool($: EngineInterface) {
       'Show the user when the current work should be finished. When work will take more than 5 minutes, call ' +
       'this once at its start, in the same message as another tool call, never alone. Count your own working ' +
       'speed and the waits for tests, builds and agents; leave out time spent waiting for the user. Call it ' +
-      'again only when the time left changes a lot. The time clears by itself when you finish.',
+      'again only when the time left changes a lot, as when the shown time has passed or the user adds work. ' +
+      'The time clears by itself when you finish; call this with action "done" when a shown time is for work that is already over.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -136,17 +137,18 @@ export const register: Register = (on, raw) => {
     const job = await read($, jobs)
     if (job === null || !options.hasFinish || e.command !== undefined) return next(e)
     if (e.origin.kind !== 'composer' && e.origin.kind !== 'bridge') return next(e)
-    return next({ ...e, context: [...(e.context ?? []), promptNote(job)] })
+    const note = promptNote(job, await read($, turns), await $.clock.now())
+    return note === undefined ? next(e) : next({ ...e, context: [...(e.context ?? []), note] })
   })
 
   on('tool.call', async ($, e, next) => {
     const ran = await next(e)
     if (!hasTool || e.agentId !== undefined || e.tool === TOOL || ran.deny !== undefined || ran.isError) return ran
-    const word = nudge(e.tool, await read($, jobs), await read($, turns), await $.clock.now())
+    const word = noteFor(e.tool, await read($, jobs), await read($, turns), await $.clock.now())
     if (word === undefined) return ran
     if (word === 'late') await update($, jobs, j => (j === null ? null : { ...j, isLateTold: true }))
     else await update($, turns, t => ({ ...t, isTold: true }))
-    return { ...ran, context: [...(ran.context ?? []), NUDGES[word]] }
+    return { ...ran, context: [...(ran.context ?? []), NOTES[word]] }
   })
 
   on('tool.call', { tool: TOOL }, async ($, e) => {
@@ -186,7 +188,9 @@ export const register: Register = (on, raw) => {
       return out
     }
     await update($, jobs, () => null)
-    if (e.reason === 'answer') await keepRun($, job, await $.clock.now())
+    // Held work whose time is long hidden was over before this turn: its minutes would be wrong.
+    const now = await $.clock.now()
+    if (e.reason === 'answer' && !(job.isHeld && !isShown(job, IDLE, now))) await keepRun($, job, now)
     return out
   })
 

@@ -2,8 +2,8 @@ import { expect, mock, test } from 'claude-code/testing'
 
 import type { Job, Turn } from '../types'
 import {
-  LONG_WORK, MINUTE, addRun, clock, correction, current, endOf, leftText, line, modelName, nudge, parseOptions,
-  parseRuns, parts, place, plan, runOf, widthOf,
+  LONG_WORK, MINUTE, addRun, clock, correction, current, endOf, leftText, line, modelName, noteFor, parseOptions,
+  parseRuns, parts, place, plan, promptNote, runOf, widthOf,
 } from './core'
 
 const TOOL = 'mcp__finish-line__eta'
@@ -60,13 +60,13 @@ test('waits are left out of the end and of what is kept', () => {
 
 test('when Claude is told', () => {
   const turn = { ...IDLE, startedAt: NOON }
-  expect(nudge('Bash', null, turn, NOON + LONG_WORK)).toBe(undefined)
-  expect(nudge('Bash', null, turn, NOON + LONG_WORK + 1)).toBe('long')
-  expect(nudge('Bash', null, { ...turn, isTold: true }, NOON + 9 * MINUTE)).toBe(undefined)
-  expect(nudge('ExitPlanMode', null, turn, NOON)).toBe('plan')
-  expect(nudge('ExitPlanMode', job(), turn, NOON)).toBe(undefined)
-  expect(nudge('Bash', job(), turn, NOON + 31 * MINUTE)).toBe('late')
-  expect(nudge('Bash', job({ isLateTold: true }), turn, NOON + 31 * MINUTE)).toBe(undefined)
+  expect(noteFor('Bash', null, turn, NOON + LONG_WORK)).toBe(undefined)
+  expect(noteFor('Bash', null, turn, NOON + LONG_WORK + 1)).toBe('long')
+  expect(noteFor('Bash', null, { ...turn, isTold: true }, NOON + 9 * MINUTE)).toBe(undefined)
+  expect(noteFor('ExitPlanMode', null, turn, NOON)).toBe('plan')
+  expect(noteFor('ExitPlanMode', job(), turn, NOON)).toBe(undefined)
+  expect(noteFor('Bash', job(), turn, NOON + 31 * MINUTE)).toBe('late')
+  expect(noteFor('Bash', job({ isLateTold: true }), turn, NOON + 31 * MINUTE)).toBe(undefined)
 })
 
 test('the line, and what goes first when it is narrow', () => {
@@ -79,6 +79,12 @@ test('the line, and what goes first when it is narrow', () => {
   expect(plain(line(list, 15))).toBe('done ~12:30')
   expect(line(list, 5)).toBe('')
   expect(line(list, 200)).toMatch(/\x1b\[31m7d 91%/)
+})
+
+test('the note with a message says what the user sees', () => {
+  expect(promptNote(job(), IDLE, NOON)).toBe('[finish-line] The user sees a finish time of 12:30 for "build".')
+  expect(promptNote(job(), IDLE, NOON + 40 * MINUTE)).toMatch(/12:30 for "build", which has passed\.$/)
+  expect(promptNote(job(), IDLE, NOON + 91 * MINUTE)).toBe(undefined)
 })
 
 test('minutes left', () => {
@@ -204,6 +210,21 @@ test('stopped work is not kept, and work with a background command is held', asy
   expect(await shown($)).not.toMatch(/done/)
   const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect((await pane.findAll({ type: 'Text', text: /took/ })).map((t: any) => t.text)).toEqual(['Estimated → took: 30m → 5m'])
+  await pane.unmount()
+})
+
+test('held work that was over long ago is not kept', async ($, on) => {
+  const { time } = engine(on)
+  await $.session.start(START)
+  await begin($)
+  await eta($, { minutes: 10 })
+  await $.classic.Stop({ stop_hook_active: false, background_tasks: [{ id: 'b', type: 'shell', status: 'running', description: 'x' }] } as any)
+  await finish($)
+  await time.advance(120 * MINUTE)
+  await begin($)
+  await finish($)
+  const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await pane.findAll({ type: 'Text', text: /took/ })).toEqual([])
   await pane.unmount()
 })
 
