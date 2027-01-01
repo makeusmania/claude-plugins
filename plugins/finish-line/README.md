@@ -70,7 +70,8 @@ the switches, Enter presses one, Esc closes the panel.
 ### Finish time
 
 - The description of the `eta` tool asks Claude to estimate at the start of work that will
-  take more than 5 minutes, and again when the time left changes a lot.
+  take more than 5 minutes, before its other tool calls, and again when the time left
+  changes a lot.
 - The plugin adds plain facts for Claude to read, never an instruction: that a turn has
   passed 5 minutes and shows no finish time, that a plan was approved and shows none, or
   that the shown time has passed. Each at most once.
@@ -79,6 +80,9 @@ the switches, Enter presses one, Esc closes the panel.
 - When Claude ends its turn, the time clears and the estimate is kept beside the actual
   minutes. If a background command is still running, the time stays until the next turn
   ends. Work you stop, or that ends in an error, is not kept.
+- Work that moves to a fresh session is not kept either: when another plugin clears the
+  conversation to go on in a new one (as long-session's relay does), what was kept since
+  your last message is taken back. Your own `/clear` takes nothing back.
 - If you send another message while a time is shown, that time is added for Claude to
   read. Your message is not changed.
 
@@ -144,6 +148,7 @@ makes no network calls.
 | Another tool finishes | May add one of three facts for Claude to read: "This work has run for more than 5 minutes. The user sees no finish time for it.", "The user has approved a plan and sees no finish time for it." or "The finish time the user sees has passed." Never blocks or changes a tool call or its result. |
 | You send a message while a time is shown | Adds one fact for Claude to read: the shown time and the words naming the work. Your text is not changed. |
 | Claude waits for you, or ends its turn | Moves the time, or clears it and keeps the two numbers. |
+| The conversation is swapped or cleared (`session.load`, `session.end`) | Clears the finish time. When another plugin did it, takes back the numbers kept since your last message. Never stops or changes the swap. |
 | Claude Code runs its Stop hooks (`classic.Stop`) | Reads whether a background command is still running. Changes nothing. |
 | You run `/finish-line` | Opens the panel. |
 | You press a switch | Changes one of this plugin's own settings in your Claude Code user settings: `show_finish_time`, `show_model`, `show_usage` or `auto_correct`. It never changes permissions, any other setting or an environment variable. |

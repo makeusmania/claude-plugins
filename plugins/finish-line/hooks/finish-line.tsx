@@ -7,9 +7,9 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Job, Meter, Turn } from '../types'
-import type { Options } from './core'
+import type { Options, Run } from './core'
 import {
-  NOTES, addRun, clock, correction, current, endOf, isShown, leftText, levelColor, limitLabel, line,
+  NOTES, addRun, clock, correction, current, dropRuns, endOf, isShown, leftText, levelColor, limitLabel, line,
   modelName, noteFor, parseOptions, parseRuns, parts, place, plan, promptNote, resetText, runOf,
 } from './core'
 
@@ -28,6 +28,8 @@ const meters = atom(
 
 let hasTool = false
 let hasBackground = false // a background command ran when Claude last stopped
+let fresh: Run[] = [] // kept since the user last wrote: taken back if the work moves to a fresh session
+let isHandOver = false // another plugin is clearing the conversation
 
 async function addTool($: EngineInterface) {
   if (hasTool) return
@@ -38,7 +40,8 @@ async function addTool($: EngineInterface) {
     title: 'Finish time',
     description:
       'Show the user when the current work should be finished. When work will take more than 5 minutes, call ' +
-      'this once at its start, in the same message as another tool call, never alone. Count your own working ' +
+      'this once at its start, in the same message as other tool calls and before any other tool call in it, ' +
+      'never alone: calls run in order, and after a slow one the time shows late. Count your own working ' +
       'speed and the waits for tests, builds and agents; leave out time spent waiting for the user. Call it ' +
       'again only when the time left changes a lot, as when the shown time has passed or the user adds work. ' +
       'The time clears by itself when you finish; call this with action "done" when a shown time is for work that is already over.',
@@ -59,13 +62,20 @@ async function readMeter($: EngineInterface) {
   await update($, meters, m => ({ ...m, model, limits: rateLimits.length > 0 ? rateLimits : m.limits }))
 }
 
-/** Keeps the minutes of finished work. Sessions share the store, so the write is conditional. */
-async function keepRun($: EngineInterface, job: Job, now: number) {
+/** Sessions share the store, so the write is conditional. */
+async function changeRuns($: EngineInterface, change: (runs: Run[]) => Run[]) {
   for (let tries = 0; tries < 3; tries += 1) {
     const held = await $.store.get('runs', { isVersioned: true })
-    const { isSet } = await $.store.set('runs', addRun(parseRuns(held.value), runOf(job, now)), { ifVersion: held.version })
+    const { isSet } = await $.store.set('runs', change(parseRuns(held.value)), { ifVersion: held.version })
     if (isSet) return
   }
+}
+
+/** Keeps the minutes of finished work. */
+async function keepRun($: EngineInterface, job: Job, now: number) {
+  const run = runOf(job, now)
+  fresh.push(run)
+  await changeRuns($, runs => addRun(runs, run))
 }
 
 /** Ends a wait for the user: the finish time and the turn's start move by its length. */
@@ -134,6 +144,7 @@ export const register: Register = (on, raw) => {
   })
 
   on('prompt.submit', async ($, e, next) => {
+    if (e.origin.kind === 'composer' || e.origin.kind === 'bridge') fresh = []
     const job = await read($, jobs)
     if (job === null || !options.hasFinish || e.command !== undefined) return next(e)
     if (e.origin.kind !== 'composer' && e.origin.kind !== 'bridge') return next(e)
@@ -194,8 +205,22 @@ export const register: Register = (on, raw) => {
     return out
   })
 
+  // A plugin that clears the conversation goes on with the work in a fresh one: handed over, not
+  // finished, so its minutes say nothing. The user's own /clear comes from the engine.
+  on('session.load', async ($, e, next) => {
+    isHandOver = next.origin.plugin !== 'engine' && e.id === undefined && e.messages?.length === 0
+    try {
+      return await next(e) // raises session.end once the swap goes ahead
+    } finally {
+      isHandOver = false
+    }
+  })
+
   on('session.end', async ($, e, next) => {
     if (e.reason === 'clear') {
+      const taken = fresh
+      fresh = []
+      if (isHandOver && taken.length > 0) await changeRuns($, runs => dropRuns(runs, taken))
       await update($, jobs, () => null)
       await update($, turns, () => IDLE)
     }

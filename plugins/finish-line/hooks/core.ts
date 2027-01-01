@@ -89,6 +89,16 @@ export function addRun(runs: readonly Run[], run: Run): Run[] {
   return [...runs, run].slice(-KEPT_RUNS)
 }
 
+/** The runs without those taken back: for each, the last equal one goes. */
+export function dropRuns(runs: readonly Run[], taken: readonly Run[]): Run[] {
+  const left = [...runs]
+  for (const run of taken) {
+    const at = left.findLastIndex(r => r.estimate === run.estimate && r.actual === run.actual)
+    if (at >= 0) left.splice(at, 1)
+  }
+  return left
+}
+
 export function runOf(job: Job, now: number): Run {
   const actual = Math.max(0.1, (now - job.startedAt - job.waited) / MINUTE)
   return { estimate: job.estimate, actual: Math.round(actual * 10) / 10 }

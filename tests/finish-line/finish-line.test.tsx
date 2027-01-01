@@ -3,12 +3,13 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { Job, Turn } from '../types'
 import {
   LONG_WORK, MINUTE, addRun, clock, correction, current, endOf, leftText, line, modelName, noteFor, parseOptions,
-  parseRuns, parts, place, plan, promptNote, runOf, widthOf,
+  dropRuns, parseRuns, parts, place, plan, promptNote, runOf, widthOf,
 } from './core'
 
 const TOOL = 'mcp__finish-line__eta'
 const START = { cwd: '/p', surface: 'terminal', isInteractive: true } as const
 const NOON = new Date(2027, 0, 8, 12, 0).getTime() // a Friday, local time
+const CLEAR = { reason: 'clear', sessionId: 's1', resume: {} } as const
 const IDLE: Turn = { startedAt: 0, isTold: false, waitingSince: 0 }
 const ON = parseOptions({})
 const job = (more: Partial<Job> = {}): Job => ({
@@ -42,6 +43,13 @@ test('what the store held is read with care', () => {
   expect(parseRuns(undefined)).toEqual([])
   expect(parseRuns([null, 3, { estimate: 0, actual: 1 }, { estimate: 5, actual: 2, what: 'x' }])).toEqual([{ estimate: 5, actual: 2 }])
   expect(addRun(Array(20).fill({ estimate: 1, actual: 1 }), { estimate: 2, actual: 2 }).length).toBe(20)
+})
+
+test('runs taken back are the last equal ones', () => {
+  const [a, b] = [{ estimate: 5, actual: 2 }, { estimate: 9, actual: 1 }]
+  expect(dropRuns([a, b, a], [a])).toEqual([a, b])
+  expect(dropRuns([a, b], [b, a])).toEqual([])
+  expect(dropRuns([b], [a])).toEqual([b])
 })
 
 test('an estimate is corrected, and a new one after the time passed is not', () => {
@@ -123,9 +131,9 @@ test('parts can be left out, and old readings are', () => {
 function engine(on: any, runs: unknown[] = []) {
   const time = mock.clock(on, { now: NOON })
   mock.store(on, { runs })
-  const seen = { tools: [] as string[], sets: [] as unknown[], opened: 0 }
+  const seen = { tools: [] as string[], descriptions: [] as string[], sets: [] as unknown[], opened: 0, swap: async (): Promise<unknown> => undefined }
   on('command.register', () => ({ value: { command: 'finish-line' } }))
-  on('tool.register', (_: unknown, e: any) => { seen.tools.push(e.name); return { value: { name: TOOL } } })
+  on('tool.register', (_: unknown, e: any) => { seen.tools.push(e.name); seen.descriptions.push(e.description); return { value: { name: TOOL } } })
   on('session.model', () => ({ value: METER.model }))
   on('session.usage', () => ({ value: { startedAt: NOON, context: {}, rateLimits: LIMITS } }))
   on('ui.open', () => { seen.opened += 1; return { value: { isPlaced: true } } })
@@ -135,6 +143,13 @@ function engine(on: any, runs: unknown[] = []) {
   on('turn.start', (_: unknown, e: any) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: '' }))
   on('classic.Stop', () => ({}))
+  on('prompt.submit', (_: unknown, e: any) => ({ text: e.text }))
+  on('session.end', (_: unknown, e: any) => ({ sessionId: e.sessionId }))
+  // Only the engine itself can answer with the new id, so the stand-in clears and then says skip.
+  on('session.load', async () => {
+    await seen.swap()
+    return { skip: 'test' }
+  })
   on('tool.call', () => ({ result: 'ok' }))
   // Claude Code draws the text a hook hands down, its colors read out of it.
   on('ui.render', { component: 'StatusLine' }, ($: any, e: any) => {
@@ -155,6 +170,26 @@ const PANE = {
 const begin = ($: any) => $.turn.start({ text: 'go', turnId: 't1' })
 const finish = ($: any, reason = 'answer') => $.turn.complete({ turnId: 't1', reason, answer: 'ok' })
 const eta = ($: any, input: object) => $.tool.call({ tool: TOOL, ...input })
+async function hop($: any, time: any) {
+  await $.turn.complete({ turnId: 't2', reason: 'answer', answer: 'hop' })
+  await time.advance(1)
+}
+/** A plugin that clears the conversation after the answer "hop", as a relay does. A call by the test itself reads as the user's. */
+const RELAY = {
+  name: 'relay',
+  register(on: any) {
+    on('turn.complete', async ($: any, e: any, next: any) => {
+      if (e.answer === 'hop') $.clock.after(1, () => $.session.load({ messages: [] }))
+      return next(e)
+    })
+  },
+}
+async function kept($: any) {
+  const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const found = await pane.findAll({ type: 'Text', text: /took/ })
+  await pane.unmount()
+  return found.map((t: any) => t.text.replace('Estimated → took: ', '')).join()
+}
 
 async function shown($: any, props: object = {}) {
   const ui = await $.ui.mount({ ...STATUS, props: { ...STATUS.props, ...props } })
@@ -211,6 +246,52 @@ test('stopped work is not kept, and work with a background command is held', asy
   const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect((await pane.findAll({ type: 'Text', text: /took/ })).map((t: any) => t.text)).toEqual(['Estimated → took: 30m → 5m'])
   await pane.unmount()
+})
+
+test('work another plugin hands to a fresh session is not kept', { plugins: [RELAY] }, async ($, on) => {
+  const { time, seen } = engine(on, [{ estimate: 9, actual: 8 }])
+  await $.session.start(START)
+  await begin($)
+  await eta($, { minutes: 40 })
+  await time.advance(MINUTE / 2)
+  await finish($)
+  expect(await kept($)).toBe('9m → 8m, 40m → 0.5m')
+  // The plugin asks for a handoff in a turn of its own, then clears.
+  await $.prompt.submit({ text: 'hand over', origin: { kind: 'plugin', name: 'x' } } as any)
+  await begin($)
+  await finish($)
+  await hop($, time) // refused: nothing was cleared
+  expect(await kept($)).toBe('9m → 8m, 40m → 0.5m')
+  seen.swap = () => $.session.end(CLEAR as any)
+  await hop($, time)
+  expect(await kept($)).toBe('9m → 8m')
+
+  // The fresh session's own work counts, and stays once the user has written again.
+  await begin($)
+  await eta($, { minutes: 20 })
+  await time.advance(10 * MINUTE)
+  await finish($)
+  await $.prompt.submit({ text: 'next', origin: { kind: 'composer' } } as any)
+  await hop($, time)
+  expect(await kept($)).toBe('9m → 8m, 20m → 10m')
+})
+
+test('work stays kept when the user clears the conversation', async ($, on) => {
+  const { time, seen } = engine(on)
+  seen.swap = () => $.session.end(CLEAR as any)
+  await $.session.start(START)
+  await begin($)
+  await eta($, { minutes: 20 })
+  await time.advance(10 * MINUTE)
+  await finish($)
+  await $.session.load({ messages: [] })
+  expect(await kept($)).toBe('20m → 10m')
+})
+
+test('Claude is asked to call the tool first in its message', async ($, on) => {
+  const { seen } = engine(on)
+  await $.session.start(START)
+  expect(seen.descriptions[0]).toMatch(/before (the|any) other tool call/)
 })
 
 test('held work that was over long ago is not kept', async ($, on) => {
